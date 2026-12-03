@@ -78,7 +78,32 @@ try {
   if (-not $ready) { Stop-WithError "サーバーを起動できませんでした（ポート $port が他のアプリで使われていないか確認してください）。" }
 
   # -------------------------------------------------------------- 5. 公開トンネル
-  Write-Step 'Cloudflare の公開 URL を発行しています…（10秒ほどかかります）'
+  # 発行直後の URL はまだ DNS に載っていない。すぐに開くと「存在しない」という答えが
+  # ルーターやプロバイダの DNS に記憶されて、しばらく開けなくなる。
+  # そこで Cloudflare の DNS（1.1.1.1）で引けるのを待ってから、この PC から実際に開けるか確かめる。
+  function Wait-TunnelReady([string]$url) {
+    $hostName = ([Uri]$url).Host
+    for ($i = 0; $i -lt 90; $i++) {
+      try {
+        Resolve-DnsName $hostName -Server 1.1.1.1 -DnsOnly -QuickTimeout -ErrorAction Stop | Out-Null
+        break
+      } catch {
+        Start-Sleep -Seconds 1
+      }
+    }
+    Start-Sleep -Seconds 2
+    for ($i = 0; $i -lt 30; $i++) {
+      try {
+        Invoke-WebRequest "$url/api/config" -UseBasicParsing -TimeoutSec 5 -ErrorAction Stop | Out-Null
+        return $true
+      } catch {
+        Start-Sleep -Seconds 2
+      }
+    }
+    return $false
+  }
+
+  Write-Step 'Cloudflare の公開 URL を発行しています…（開けるようになるまで1分ほどかかります）'
   $ErrorActionPreference = 'Continue'  # cloudflared はログを標準エラーに出すため
   $shown = $false
   & $cf tunnel --url "http://localhost:$port" --no-autoupdate 2>&1 | ForEach-Object {
@@ -86,6 +111,8 @@ try {
     if (-not $shown -and $line -match 'https://[-a-z0-9]+\.trycloudflare\.com') {
       $url = $Matches[0]
       $shown = $true
+      Write-Step 'URL を発行しました。インターネットから開けるようになるまで待っています…'
+      $reachable = Wait-TunnelReady $url
       if (-not $NoOpen) { Set-Clipboard -Value $url }
       Write-Host ''
       Write-Host '  ==================================================================' -ForegroundColor Green
@@ -100,7 +127,13 @@ try {
       Write-Host '   ・起動し直すと URL は変わります。そのときは新しい URL を共有してください' -ForegroundColor Gray
       Write-Host '   ・ノート PC はふたを閉じたり電源を抜いたりしないでください' -ForegroundColor Gray
       Write-Host ''
-      if (-not $NoOpen) { Start-Process $url }
+      if ($reachable) {
+        if (-not $NoOpen) { Start-Process $url }
+      } else {
+        Write-Host '   ※ この PC からはまだ開けません。1〜2分待ってからブラウザで開いてください。' -ForegroundColor Yellow
+        Write-Host '     それでも「サーバーの IP アドレスが見つかりません」と出るときは、PowerShell で ipconfig /flushdns を実行してください。' -ForegroundColor Yellow
+        Write-Host ''
+      }
     } elseif ($line -match '\bERR\b') {
       Write-Host "  [cloudflared] $line" -ForegroundColor DarkYellow
     }
