@@ -471,8 +471,7 @@
   style.textContent = `
     .demo-band { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 14px; padding: 8px 14px;
       background: #fff4d6; color: #5b4300; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #ecd28c; text-align: center; }
-    .demo-band strong { font-size: 14px; }
-    .demo-band .fr { opacity: .8; }
+    .demo-band .ja, .demo-band .fr { display: block; }
     .demo-band button { border: 1px solid #c9a443; background: #fffaf0; color: inherit; border-radius: 999px; padding: 3px 12px; font-size: 12.5px; cursor: pointer; }
     @media (prefers-color-scheme: dark) { .demo-band { background: #3a2f12; color: #f5dc96; border-color: #5e4c1d; } .demo-band button { background: #2a220d; border-color: #8a7130; } }
   `;
@@ -481,8 +480,8 @@
     const band = document.createElement('div');
     band.className = 'demo-band';
     band.innerHTML = `
-      <span><strong>練習用デモ</strong>　ここに貼った写真は、この端末のブラウザの中だけに保存され、ほかの人には見えません。
-        <span class="fr"><strong>Démo d’entraînement</strong> — les photos restent dans ce navigateur, personne d’autre ne les voit.</span></span>
+      <span><span class="ja" lang="ja"><strong>練習用デモ</strong>　ここに貼った写真は、この端末のブラウザの中だけに保存され、ほかの人には見えません。</span>
+        <span class="fr" lang="fr"><strong>Démo d’entraînement</strong> — les photos restent dans ce navigateur, personne d’autre ne les voit.</span></span>
       <button type="button">最初の状態に戻す / Réinitialiser</button>`;
     band.querySelector('button').addEventListener('click', () => {
       if (confirm('デモの写真・タイトル案・コメントをすべて消して、最初の状態に戻しますか？\nEffacer la démo et revenir à l’état initial ?')) window.DEMO.reset();
