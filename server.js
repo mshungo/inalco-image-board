@@ -43,10 +43,14 @@ const config = {
   publicUrl: str('PUBLIC_URL').replace(/\/+$/, ''),
   sessionSecret: str('SESSION_SECRET') || crypto.randomBytes(32).toString('hex'),
   trustProxy: str('TRUST_PROXY'),
+  // sse: 即時通知（既定） / poll: 数秒おきに取りに行く（SSE を通さない Cloudflare Quick Tunnel 用）
+  realtime: str('REALTIME', 'sse') === 'poll' ? 'poll' : 'sse',
 };
 if (!config.rooms.length) config.rooms = ['1', '2', '3'];
 const TTL_MS = config.ttlHours * 3600_000;
-const githubLogin = Boolean(config.githubClientId && config.githubClientSecret && config.adminGithubUser);
+// GitHub ログインの方式: シークレットと公開 URL があれば通常の Web フロー、
+// Client ID だけならデバイスフロー（URL が毎回変わるトンネルでも使える）
+const githubLogin = !config.githubClientId || !config.adminGithubUser ? false : config.githubClientSecret ? 'web' : 'device';
 
 const TMP_DIR = path.join(config.dataDir, '.tmp');
 rmSync(TMP_DIR, { recursive: true, force: true });
@@ -424,6 +428,7 @@ app.get('/api/config', (req, res) => {
     uploadPasswordRequired: Boolean(config.uploadPassword),
     githubLogin,
     passwordLogin: Boolean(config.adminPassword),
+    realtime: config.realtime,
   });
 });
 
@@ -450,11 +455,12 @@ app.get('/api/rooms/:room/images', roomParam, (req, res) => {
 app.get('/api/rooms/:room/events', roomParam, (req, res) => {
   res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.flushHeaders();
-  res.write('retry: 5000\n\n');
+  // hello / ping は「SSE が本当に届いているか」をクライアントが判断するために送る
+  res.write('retry: 5000\nevent: hello\ndata: {}\n\n');
   const room = req.params.room;
   if (!listeners.has(room)) listeners.set(room, new Set());
   listeners.get(room).add(res);
-  const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
+  const ping = setInterval(() => res.write('event: ping\ndata: {}\n\n'), 15_000);
   req.on('close', () => {
     clearInterval(ping);
     listeners.get(room).delete(res);
@@ -546,9 +552,95 @@ app.get('/f/:id/:kind', (req, res) => {
   res.sendFile(path.join(dirOf(m.id), `${kind}.webp`), { headers });
 });
 
-// --- GitHub ログイン
+// --- GitHub ユーザーを確かめて、オーサーならログイン状態にする
+async function loginWithGithubToken(req, res, token) {
+  const userRes = await fetch('https://api.github.com/user', {
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'inalco-image-board' },
+  });
+  const user = await userRes.json();
+  if (String(user.login || '').toLowerCase() !== config.adminGithubUser) return null;
+  res.cookie(COOKIE, makeToken({ login: user.login, exp: Date.now() + 7 * 86400_000 }), cookieOpts(req, 7 * 86400_000));
+  return user.login;
+}
+
+// --- GitHub ログイン（デバイスフロー）: github.com/login/device でコードを入力してもらう
+const deviceLogins = new Map(); // handle -> { deviceCode, interval, nextPollAt, expiresAt }
+
+app.post('/auth/device/start', async (req, res) => {
+  if (githubLogin !== 'device') return res.status(404).json({ error: 'disabled' });
+  if (!rateOk(`device:${req.ip}`, 30)) return res.status(429).json({ error: 'rate' });
+  try {
+    const r = await fetch('https://github.com/login/device/code', {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_id: config.githubClientId }),
+    });
+    const d = await r.json();
+    if (!d.device_code) {
+      console.error('device code request failed:', d.error || r.status);
+      return res.status(502).json({ error: d.error === 'device_flow_disabled' ? 'device_flow_disabled' : 'github' });
+    }
+    const handle = crypto.randomBytes(18).toString('base64url');
+    const interval = Number(d.interval) || 5;
+    deviceLogins.set(handle, {
+      deviceCode: d.device_code,
+      interval,
+      nextPollAt: Date.now() + interval * 1000,
+      expiresAt: Date.now() + (Number(d.expires_in) || 900) * 1000,
+    });
+    res.json({ handle, userCode: d.user_code, verificationUri: d.verification_uri, interval, expiresIn: d.expires_in });
+  } catch (e) {
+    console.error('device code request failed:', e);
+    res.status(502).json({ error: 'github' });
+  }
+});
+
+app.post('/auth/device/poll', express.json({ limit: '1kb' }), async (req, res) => {
+  const handle = String(req.body?.handle || '');
+  const p = deviceLogins.get(handle);
+  if (!p || p.expiresAt < Date.now()) {
+    deviceLogins.delete(handle);
+    return res.json({ status: 'expired' });
+  }
+  // GitHub が決めた間隔より早くは問い合わせない
+  if (Date.now() < p.nextPollAt) return res.json({ status: 'pending', interval: p.interval });
+  p.nextPollAt = Date.now() + p.interval * 1000;
+  try {
+    const r = await fetch('https://github.com/login/oauth/access_token', {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_id: config.githubClientId,
+        device_code: p.deviceCode,
+        grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+      }),
+    });
+    const d = await r.json();
+    if (d.access_token) {
+      deviceLogins.delete(handle);
+      const login = await loginWithGithubToken(req, res, d.access_token);
+      return res.json(login ? { status: 'ok', login } : { status: 'forbidden' });
+    }
+    if (d.error === 'authorization_pending') return res.json({ status: 'pending', interval: p.interval });
+    if (d.error === 'slow_down') {
+      p.interval = Number(d.interval) || p.interval + 5;
+      p.nextPollAt = Date.now() + p.interval * 1000;
+      return res.json({ status: 'pending', interval: p.interval });
+    }
+    deviceLogins.delete(handle);
+    if (d.error === 'access_denied') return res.json({ status: 'denied' });
+    if (d.error === 'expired_token' || d.error === 'token_expired') return res.json({ status: 'expired' });
+    console.error('device token request failed:', d.error);
+    res.json({ status: 'error' });
+  } catch (e) {
+    console.error('device token request failed:', e);
+    res.json({ status: 'pending', interval: p.interval }); // 一時的な通信エラーは待って再試行
+  }
+});
+
+// --- GitHub ログイン（通常の Web フロー。固定の公開 URL がある場合）
 app.get('/auth/github', (req, res) => {
-  if (!githubLogin) return res.status(404).send('GitHub login is not configured');
+  if (githubLogin !== 'web') return res.status(404).send('GitHub login is not configured');
   const state = crypto.randomBytes(16).toString('base64url');
   const back = typeof req.query.back === 'string' && /^\/[A-Za-z0-9/_-]*$/.test(req.query.back) ? req.query.back : '/';
   res.cookie('oauth_state', makeToken({ state, back, exp: Date.now() + 10 * 60_000 }), cookieOpts(req, 10 * 60_000));
@@ -563,7 +655,7 @@ app.get('/auth/github', (req, res) => {
 app.get('/auth/github/callback', async (req, res) => {
   const saved = readToken(parseCookies(req).oauth_state);
   res.clearCookie('oauth_state', { path: '/' });
-  if (!githubLogin || !saved || saved.state !== req.query.state || !req.query.code) {
+  if (githubLogin !== 'web' || !saved || saved.state !== req.query.state || !req.query.code) {
     return res.status(400).send('ログインに失敗しました（もう一度お試しください）');
   }
   try {
@@ -579,14 +671,9 @@ app.get('/auth/github/callback', async (req, res) => {
     });
     const { access_token: token } = await tokenRes.json();
     if (!token) throw new Error('no access token');
-    const userRes = await fetch('https://api.github.com/user', {
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'inalco-image-board' },
-    });
-    const user = await userRes.json();
-    if (String(user.login || '').toLowerCase() !== config.adminGithubUser) {
+    if (!(await loginWithGithubToken(req, res, token))) {
       return res.status(403).send('このGitHubアカウントはオーサーではありません');
     }
-    res.cookie(COOKIE, makeToken({ login: user.login, exp: Date.now() + 7 * 86400_000 }), cookieOpts(req, 7 * 86400_000));
     res.redirect(saved.back || '/');
   } catch (e) {
     console.error('github login failed:', e);
@@ -614,10 +701,11 @@ setInterval(() => {
   cleanup().catch((e) => console.error('cleanup failed:', e));
   const now = Date.now();
   for (const [ip, h] of hits) if (h.reset < now) hits.delete(ip);
+  for (const [k, p] of deviceLogins) if (p.expiresAt < now) deviceLogins.delete(k);
 }, 60_000);
 
 app.listen(config.port, () => {
   console.log(`INALCO image board: http://localhost:${config.port}`);
   console.log(`  rooms: ${config.rooms.join(', ')} / TTL: ${config.ttlHours}h / data: ${config.dataDir}`);
-  console.log(`  author login: ${githubLogin ? `GitHub (@${config.adminGithubUser})` : config.adminPassword ? 'password' : 'disabled'}`);
+  console.log(`  author login: ${githubLogin ? `GitHub ${githubLogin} flow (@${config.adminGithubUser})` : config.adminPassword ? 'password' : 'disabled'} / realtime: ${config.realtime}`);
 });

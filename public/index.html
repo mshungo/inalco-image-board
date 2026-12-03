@@ -105,6 +105,22 @@
     </div>
   </div>
 
+  <!-- オーサーの GitHub ログイン（デバイスフロー） -->
+  <dialog id="loginDlg" class="dlg" aria-labelledby="dlgTitle">
+    <h2 id="dlgTitle" data-i18n="deviceTitle">GitHub でオーサーとしてログイン</h2>
+    <p data-i18n="deviceStep1">1. GitHub のコード入力ページを開きます</p>
+    <a id="dlgOpen" class="btn primary" href="https://github.com/login/device" target="_blank" rel="noopener noreferrer" data-i18n="deviceOpen">GitHub を開く</a>
+    <p data-i18n="deviceStep2">2. このコードを入力して承認します</p>
+    <div class="code-row">
+      <code id="dlgCode" class="code">…</code>
+      <button type="button" id="dlgCopy" class="btn" data-i18n="copyCode">コードをコピー</button>
+    </div>
+    <p id="dlgStatus" class="dlg-status" aria-live="polite"></p>
+    <div class="dlg-actions">
+      <button type="button" id="dlgClose" class="btn" data-i18n="close">閉じる</button>
+    </div>
+  </dialog>
+
   <div id="dragOverlay" class="drag-overlay" hidden><span data-i18n="dropNow">ドロップしてアップロード</span></div>
   <div id="hearts" class="hearts" aria-hidden="true"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

@@ -59,8 +59,9 @@ $env:ADMIN_PASSWORD = "好きなパスワード"; npm start
 | `DISPLAY_MAX_PX` | `2560` | 表示用画像の長辺の最大ピクセル |
 | `KEEP_ORIGINAL` | `true` | 原本を保存してダウンロードできるようにするか（`false` で表示用 WebP のみ） |
 | `UPLOAD_PASSWORD` | なし | 設定するとアップロードに合言葉が必要になる |
-| `GITHUB_CLIENT_ID` | なし | オーサー用 GitHub ログイン（下記） |
-| `GITHUB_CLIENT_SECRET` | なし | 〃 |
+| `GITHUB_CLIENT_ID` | なし | オーサー用 GitHub ログイン（下記）。これだけならデバイスフロー |
+| `GITHUB_CLIENT_SECRET` | なし | 設定すると、戻り先 URL を使う通常のログイン（Web フロー）になる |
+| `REALTIME` | `sse` | `poll` にすると即時通知をやめて4秒ごとに更新を取りに行く（Cloudflare Quick Tunnel 用） |
 | `ADMIN_GITHUB_USER` | なし | オーサーとして認める GitHub ユーザー名（1人） |
 | `ADMIN_PASSWORD` | なし | GitHub を使わずにオーサーとしてログインするための予備パスワード |
 | `SESSION_SECRET` | 起動ごとにランダム | ログイン状態の署名鍵。本番では固定の長い文字列を設定 |
@@ -70,14 +71,26 @@ $env:ADMIN_PASSWORD = "好きなパスワード"; npm start
 
 ## オーサー（管理者）の GitHub ログインを設定する
 
-1. GitHub → **Settings → Developer settings → OAuth Apps → New OAuth App**
-2. 次のように入力して登録
-   - Homepage URL: `https://（公開URL）`
-   - Authorization callback URL: `https://（公開URL）/auth/github/callback`
-3. 表示された **Client ID** と、生成した **Client secret** を環境変数 `GITHUB_CLIENT_ID`・`GITHUB_CLIENT_SECRET` に設定
-4. `ADMIN_GITHUB_USER` に自分の GitHub ユーザー名を設定
+オーサーとして認めるのは `ADMIN_GITHUB_USER` に書いた GitHub アカウント1人だけです。ほかのアカウントでログインしても拒否されます。
+ログインすると、すべての画像に削除ボタンが出ます。
 
-ページ下の「オーサーとしてログイン」から GitHub でログインすると、すべての画像に削除ボタンが出ます。ほかのアカウントでログインしても拒否されます。
+### デバイスフロー（おすすめ・自分の PC で動かすとき）
+
+公開 URL が毎回変わっても使えます。必要なのは Client ID だけです（シークレット不要）。
+
+1. https://github.com/settings/applications/new を開く（Settings → Developer settings → OAuth Apps → New OAuth App）
+2. 次のように入力して **Register application**
+   - Application name: `INALCO 画像ボード`（自由）
+   - Homepage URL: `https://github.com/mshungo/inalco-image-board`
+   - Authorization callback URL: `http://localhost:3000/auth/github/callback`（デバイスフローでは使いませんが入力が必須）
+   - **Enable Device Flow** にチェック
+3. 表示された **Client ID** を `.env` の `GITHUB_CLIENT_ID=` に書く
+
+ページ下の「オーサーとしてログイン」を押すと8文字のコードが出るので、「GitHub を開く」で開いたページに入力して承認します。
+
+### Web フロー（Render など、公開 URL が固定のとき）
+
+上の手順の Authorization callback URL を `https://（公開URL）/auth/github/callback` にし、**Client secret** も生成して `GITHUB_CLIENT_SECRET` と `PUBLIC_URL` を設定します。
 
 ## 公開する（デプロイ）
 
@@ -94,17 +107,21 @@ $env:ADMIN_PASSWORD = "好きなパスワード"; npm start
 
 ### B. 交流会のあいだ、自分の PC で動かして公開する（無料・確実）
 
-```powershell
-npm start
-```
+**`start-event.cmd` をダブルクリック**するだけです。
 
-別のターミナルで [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) を使うと、`https://xxxx.trycloudflare.com` のような公開 URL がすぐに発行されます。
+1. 初回は必要なパッケージと設定ファイル `.env`（`.env.example` のコピー）を自動で用意します
+2. サーバーを起動し、[Cloudflare Quick Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) で `https://xxxx.trycloudflare.com` のような公開 URL を発行します
+3. URL とルーム別の URL を表示し、URL をクリップボードにコピーしてブラウザで開きます
+4. 起動中は PC がスリープしないようにします。ウィンドウを閉じる（または Ctrl+C）と公開が止まります
 
-```powershell
-cloudflared tunnel --url http://localhost:3000
-```
+必要なもの: [Node.js](https://nodejs.org)（20 以上）と cloudflared（`winget install --id Cloudflare.cloudflared`）。Cloudflare のアカウントは不要です。
 
-この場合は `TRUST_PROXY=1` と `PUBLIC_URL`（発行された URL）を設定して起動してください。
+注意:
+
+- **起動し直すと URL が変わります**（画像は PC の `data` フォルダに残ります）。参加者には新しい URL を共有してください
+- Quick Tunnel は即時通知（SSE）に対応していないため、`.env` の `REALTIME=poll` で4秒ごとに更新を取りに行きます
+- Quick Tunnel は同時に処理中のリクエストが200件までです。数十人規模の交流会なら問題ありません
+- ノート PC はふたを閉じたり電源を抜いたりしないでください
 
 ### C. Docker
 

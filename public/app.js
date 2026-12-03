@@ -49,6 +49,20 @@ const I18N = {
     adminPwPrompt: 'オーサーのパスワード',
     loginFail: 'ログインできませんでした',
     by: (n) => `by ${n}`,
+    deviceTitle: 'GitHub でオーサーとしてログイン',
+    deviceStep1: '1. GitHub のコード入力ページを開きます',
+    deviceOpen: 'GitHub を開く',
+    deviceStep2: '2. このコードを入力して承認します',
+    copyCode: 'コードをコピー',
+    codeCopied: 'コードをコピーしました',
+    close: '閉じる',
+    deviceWaiting: 'GitHub での承認を待っています…',
+    deviceOk: (l) => `${l} としてログインしました`,
+    deviceExpired: 'コードの有効期限が切れました。もう一度ログインしてください',
+    deviceDenied: 'GitHub でキャンセルされました',
+    deviceForbidden: 'この GitHub アカウントはオーサーではありません',
+    deviceDisabled: 'GitHub の OAuth App で「Enable Device Flow」がオンになっていません',
+    deviceError: 'ログインに失敗しました。もう一度お試しください',
     like: 'イイネ',
     likeFail: 'イイネできませんでした',
     sortNew: '新着順',
@@ -104,6 +118,20 @@ const I18N = {
     adminPwPrompt: 'Mot de passe de l’auteur',
     loginFail: 'Échec de la connexion',
     by: (n) => `par ${n}`,
+    deviceTitle: 'Connexion auteur avec GitHub',
+    deviceStep1: '1. Ouvrez la page de saisie du code sur GitHub',
+    deviceOpen: 'Ouvrir GitHub',
+    deviceStep2: '2. Saisissez ce code et autorisez l’accès',
+    copyCode: 'Copier le code',
+    codeCopied: 'Code copié',
+    close: 'Fermer',
+    deviceWaiting: 'En attente de l’autorisation sur GitHub…',
+    deviceOk: (l) => `Connecté en tant que ${l}`,
+    deviceExpired: 'Le code a expiré. Veuillez recommencer',
+    deviceDenied: 'Annulé sur GitHub',
+    deviceForbidden: 'Ce compte GitHub n’est pas l’auteur',
+    deviceDisabled: 'Le « Device Flow » n’est pas activé dans l’OAuth App GitHub',
+    deviceError: 'Échec de la connexion. Veuillez réessayer',
     like: 'J’aime',
     likeFail: 'Impossible d’enregistrer le « j’aime »',
     sortNew: 'Récentes',
@@ -246,8 +274,59 @@ function renderAuthor() {
   $('#loginBtn').hidden = me.admin || !c || (!c.githubLogin && !c.passwordLogin);
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// GitHub デバイスフロー: コードを表示し、GitHub で承認されるまで待つ
+let deviceRun = 0;
+async function deviceLogin() {
+  const dlg = $('#loginDlg');
+  const run = ++deviceRun;
+  const status = (msg) => ($('#dlgStatus').textContent = msg);
+  $('#dlgCode').textContent = '…';
+  status('');
+  dlg.showModal();
+  const r = await api('/auth/device/start', { method: 'POST' });
+  if (run !== deviceRun) return;
+  if (!r.ok) return status(r.data?.error === 'device_flow_disabled' ? t('deviceDisabled') : t('deviceError'));
+  $('#dlgCode').textContent = r.data.userCode;
+  $('#dlgOpen').href = r.data.verificationUri || 'https://github.com/login/device';
+  status(t('deviceWaiting'));
+  let interval = r.data.interval || 5;
+  while (run === deviceRun && dlg.open) {
+    await sleep(interval * 1000 + 300);
+    if (run !== deviceRun || !dlg.open) return;
+    const p = await api('/auth/device/poll', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ handle: r.data.handle }),
+    });
+    const s = p.data?.status || 'pending';
+    if (s === 'pending') {
+      interval = p.data?.interval || interval;
+      continue;
+    }
+    if (s === 'ok') {
+      status(t('deviceOk', p.data.login));
+      await loadMe();
+      applyLang();
+      setTimeout(() => dlg.open && dlg.close(), 1500);
+      return;
+    }
+    return status(t({ expired: 'deviceExpired', denied: 'deviceDenied', forbidden: 'deviceForbidden' }[s] || 'deviceError'));
+  }
+}
+$('#loginDlg').addEventListener('close', () => deviceRun++);
+$('#dlgClose').addEventListener('click', () => $('#loginDlg').close());
+$('#dlgCopy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText($('#dlgCode').textContent);
+    toast(t('codeCopied'));
+  } catch {}
+});
+
 $('#loginBtn').addEventListener('click', async () => {
-  if (state.config.githubLogin) {
+  if (state.config.githubLogin === 'device') return deviceLogin();
+  if (state.config.githubLogin === 'web') {
     location.href = `/auth/github?back=${encodeURIComponent(location.pathname)}`;
     return;
   }
@@ -295,12 +374,50 @@ function renderLobby() {
 }
 
 // ------------------------------------------------------------ ボード
+// 同時に何度も呼ばれても、読み込みは1本ずつ（終わったあとにもう1回だけ追いかける）
+let loading = false;
+let loadAgain = false;
+let rendered = false;
 async function loadImages() {
+  if (loading) {
+    loadAgain = true;
+    return;
+  }
+  loading = true;
+  try {
+    do {
+      loadAgain = false;
+      await fetchImages();
+    } while (loadAgain);
+  } finally {
+    loading = false;
+  }
+}
+
+async function fetchImages() {
   const r = await api(`/api/rooms/${encodeURIComponent(state.room)}/images`, { headers: { 'X-Voter': state.voter } });
   if (!r.ok) return;
   state.offset = r.data.now - Date.now();
+  const fresh = r.data.images;
+
+  // 画像の顔ぶれが同じなら、作り直さずにイイネ数だけ書き換える（画面がちらつかない）
+  const byId = new Map(state.images.map((m) => [m.id, m]));
+  if (rendered && fresh.length === state.images.length && fresh.every((m) => byId.has(m.id))) {
+    for (const m of fresh) {
+      if (pendingLikes.has(m.id)) continue;
+      const cur = byId.get(m.id);
+      if (cur.liked !== m.liked) {
+        cur.liked = m.liked;
+        refreshLikes(m.id);
+      }
+      if (cur.likes !== m.likes) onRemoteLike({ id: m.id, likes: m.likes });
+    }
+    return;
+  }
+
   const openId = state.viewer >= 0 ? state.images[state.viewer]?.id : null;
-  state.images = r.data.images;
+  state.images = fresh;
+  rendered = true;
   // 自分のイイネを送信中の画像は、画面上の状態を保つ
   for (const m of state.images) if (pendingLikes.has(m.id)) Object.assign(m, pendingLikes.get(m.id));
   sortImages();
@@ -887,21 +1004,33 @@ window.addEventListener('popstate', () => {
 });
 
 // ------------------------------------------------------------ リアルタイム更新
+// SSE（即時通知）が使えればそれで、使えなければ（Cloudflare Quick Tunnel など）4秒おきに取りに行く
+let lastSse = 0;
 function listen() {
   let timer;
   const refresh = () => {
     clearTimeout(timer);
     timer = setTimeout(loadImages, 300);
   };
-  if ('EventSource' in window) {
+  if (state.config.realtime === 'sse' && 'EventSource' in window) {
     const es = new EventSource(`/api/rooms/${encodeURIComponent(state.room)}/events`);
-    es.addEventListener('change', refresh);
+    const alive = () => (lastSse = Date.now());
+    es.addEventListener('hello', alive);
+    es.addEventListener('ping', alive);
+    es.addEventListener('change', () => {
+      alive();
+      refresh();
+    });
     es.addEventListener('like', (e) => {
+      alive();
       try {
         onRemoteLike(JSON.parse(e.data));
       } catch {}
     });
   }
+  setInterval(() => {
+    if (!document.hidden && Date.now() - lastSse > 35_000) loadImages();
+  }, 4000);
   setInterval(loadImages, 60_000); // 念のための定期更新
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) loadImages();
