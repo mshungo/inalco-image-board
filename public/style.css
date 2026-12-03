@@ -84,12 +84,10 @@ button, input { font: inherit; color: inherit; }
   letter-spacing: .02em;
 }
 .brand-text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
-.brand-text strong { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.brand-text small { color: var(--muted); font-size: 12px; }
-/* ---------- 日本語・フランス語の併記 */
-.bi .fr { opacity: .78; }
-.bi .fr::before { content: " / "; opacity: .6; }
-.bi-block .fr { display: block; font-size: .72em; font-weight: 500; opacity: .7; margin-top: 2px; }
+.brand-text .ja, .brand-text .fr { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* ---------- 日本語・フランス語の併記（どちらも同じ大きさ・太さ・色。差をつけない） */
+.bi .fr::before { content: " / "; opacity: .5; font-weight: 400; }
+.bi-block .fr { display: block; margin-top: 2px; }
 .bi-block .fr::before { content: none; }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
@@ -306,8 +304,7 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; }
   box-shadow: 0 1px 2px rgba(0, 0, 0, .14), 0 3px 10px rgba(0, 0, 0, .07);
 }
 .p-title { margin: 0; display: flex; flex-direction: column; gap: 1px; font-family: var(--serif); line-height: 1.35; overflow-wrap: anywhere; }
-.p-ja { font-weight: 700; font-size: 15px; }
-.p-fr { font-style: italic; font-size: 14px; opacity: .85; }
+.p-ja, .p-fr { font-weight: 700; font-size: 15px; }
 .untitled { opacity: .5; font-weight: 500; }
 .p-by { margin: 0; display: flex; align-items: baseline; gap: 8px; padding-top: 4px; border-top: 1px solid color-mix(in srgb, var(--plaque-text) 15%, transparent); font-size: 12px; color: var(--muted); }
 .p-by .who { flex: 1; min-width: 0; }
@@ -616,14 +613,12 @@ button.chip:hover { filter: brightness(.95); text-decoration: underline; }
 
 /* ビューアの作品プレートとタイトル案 */
 .plaque.big { width: 100%; margin-bottom: 12px; padding: 14px 16px 10px; border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent); }
-.plaque.big .p-ja { font-size: 21px; }
-.plaque.big .p-fr { font-size: 17px; }
+.plaque.big .p-ja, .plaque.big .p-fr { font-size: 19px; }
 .proposals { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
 .proposal { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .proposal.leading { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 9%, var(--surface)); }
 .pr-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-family: var(--serif); line-height: 1.35; overflow-wrap: anywhere; }
-.pr-text .p-ja { font-size: 15px; }
-.pr-text .p-fr { font-size: 14px; }
+.pr-text .p-ja, .pr-text .p-fr { font-size: 15px; }
 .pr-who { margin-top: 2px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 11.5px; color: var(--muted); }
 .pr-lead { color: var(--gold); font-weight: 700; }
 .vote {
@@ -695,7 +690,6 @@ button.chip:hover { filter: brightness(.95); text-decoration: underline; }
 /* ---------- 「これでいいですか？」・編集ダイアログ */
 .dlg.wide { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
 .dlg form { display: grid; gap: 10px; }
-.dlg h2 .fr { font-size: .8em; }
 .dlg .field { max-width: none; color: var(--text); font-size: 14px; }
 .dlg .field textarea {
   padding: 10px 12px;
