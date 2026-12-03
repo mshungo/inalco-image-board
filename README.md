@@ -1,0 +1,128 @@
+# INALCO 交流会 画像ボード
+
+日仏オンライン交流会のための、**24時間で自動的に消える**画像共有ボードです。
+ルーム（1・2・3）ごとに入口が分かれていて、各ルームのボードに画像をアップロード・貼り付けできます。
+
+Tableau d’images éphémère (24 h) pour l’échange en ligne franco-japonais avec l’INALCO — une salle par groupe (1, 2, 3).
+
+## できること
+
+- **ルームごとのボード**: トップページでルーム 1／2／3 を選ぶ → `/r/1` などの専用ボードへ
+- **アップロード方法を選ばない**
+  - PC: ドラッグ＆ドロップ（ページのどこにでも・フォルダごとでも可）、クリックで選択、`Ctrl+V`／`⌘V` で貼り付け
+  - スマホ: 「写真を選ぶ／撮る」でカメラ・写真ライブラリから、「クリップボードから貼り付け」ボタン
+- **どの画像形式でも OK**
+  - JPEG・PNG・GIF（アニメのまま）・WebP・AVIF・TIFF・SVG・BMP・ICO → そのまま変換して表示
+  - **HEIC／HEIF（iPhone の写真）** → サーバーで変換して表示
+  - カメラの RAW（CR2・NEF・ARW・DNG など）・PSD → 埋め込みプレビューを取り出して表示
+  - それ以外の画像形式（JPEG XL など）→ プレビューなしで保管し、原本をダウンロード可能
+- **24時間で自動削除**（時間は変更可）。各画像に残り時間を表示
+- **リアルタイム更新**: 誰かがアップロードすると、同じルームを開いている全員の画面にすぐ出る
+- **削除できるのは2種類の人だけ**
+  - アップロードした本人（その端末のブラウザに削除キーが保存される）
+  - **オーサー**（GitHub でログインした管理者 = `ADMIN_GITHUB_USER` に指定したアカウントだけ）
+- 日本語／フランス語の切り替え、ダークモード、スマホ・タブレット・PC 対応
+- 表示用の画像からは位置情報（EXIF の GPS）を自動で削除
+
+## ローカルで動かす
+
+Node.js 20 以上が必要です。
+
+```powershell
+npm install
+npm start
+```
+
+ブラウザで http://localhost:3000 を開きます。
+
+ローカルでオーサー機能を試すときは、GitHub の代わりにパスワードでログインできます。
+
+```powershell
+$env:ADMIN_PASSWORD = "好きなパスワード"; npm start
+```
+
+## 設定（環境変数）
+
+| 変数 | 既定値 | 内容 |
+|---|---|---|
+| `PORT` | `3000` | 待ち受けポート |
+| `ROOMS` | `1,2,3` | ルームの一覧（カンマ区切り。英数字・`-`・`_`） |
+| `TTL_HOURS` | `24` | 画像を保存しておく時間 |
+| `MAX_FILE_MB` | `50` | 1ファイルの上限 |
+| `MAX_TOTAL_MB` | `5000` | サーバー全体の保存容量の上限 |
+| `MAX_FILES_PER_HOUR` | `300` | 1つの IP からの1時間あたりのアップロード上限 |
+| `DISPLAY_MAX_PX` | `2560` | 表示用画像の長辺の最大ピクセル |
+| `KEEP_ORIGINAL` | `true` | 原本を保存してダウンロードできるようにするか（`false` で表示用 WebP のみ） |
+| `UPLOAD_PASSWORD` | なし | 設定するとアップロードに合言葉が必要になる |
+| `GITHUB_CLIENT_ID` | なし | オーサー用 GitHub ログイン（下記） |
+| `GITHUB_CLIENT_SECRET` | なし | 〃 |
+| `ADMIN_GITHUB_USER` | なし | オーサーとして認める GitHub ユーザー名（1人） |
+| `ADMIN_PASSWORD` | なし | GitHub を使わずにオーサーとしてログインするための予備パスワード |
+| `SESSION_SECRET` | 起動ごとにランダム | ログイン状態の署名鍵。本番では固定の長い文字列を設定 |
+| `PUBLIC_URL` | 自動 | 公開 URL（例 `https://inalco-board.onrender.com`）。GitHub ログインの戻り先に使う |
+| `TRUST_PROXY` | なし | Render などのリバースプロキシの後ろで動かすときは `1` |
+| `DATA_DIR` | `./data` | 画像の保存先 |
+
+## オーサー（管理者）の GitHub ログインを設定する
+
+1. GitHub → **Settings → Developer settings → OAuth Apps → New OAuth App**
+2. 次のように入力して登録
+   - Homepage URL: `https://（公開URL）`
+   - Authorization callback URL: `https://（公開URL）/auth/github/callback`
+3. 表示された **Client ID** と、生成した **Client secret** を環境変数 `GITHUB_CLIENT_ID`・`GITHUB_CLIENT_SECRET` に設定
+4. `ADMIN_GITHUB_USER` に自分の GitHub ユーザー名を設定
+
+ページ下の「オーサーとしてログイン」から GitHub でログインすると、すべての画像に削除ボタンが出ます。ほかのアカウントでログインしても拒否されます。
+
+## 公開する（デプロイ）
+
+このアプリは画像を受け取って保存するサーバーが必要なので、**GitHub Pages では動きません**。GitHub にはソースコードを置き、実行は次のどれかで行います。
+
+### A. Render（GitHub と連携して自動デプロイ）
+
+1. このリポジトリを GitHub に push
+2. [Render](https://render.com) で **New → Blueprint** を選び、このリポジトリを指定（`render.yaml` を読み込みます）
+3. `GITHUB_CLIENT_ID`・`GITHUB_CLIENT_SECRET`・`ADMIN_GITHUB_USER`・`PUBLIC_URL` を入力
+
+> 無料プランはディスクが一時的なもので、15分アクセスがないとスリープし、**再起動すると画像が消えます**。
+> 24時間確実に残したい場合は、有料プラン（Starter）に Persistent Disk を付けて `DATA_DIR` をそのディスクにしてください。
+
+### B. 交流会のあいだ、自分の PC で動かして公開する（無料・確実）
+
+```powershell
+npm start
+```
+
+別のターミナルで [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) を使うと、`https://xxxx.trycloudflare.com` のような公開 URL がすぐに発行されます。
+
+```powershell
+cloudflared tunnel --url http://localhost:3000
+```
+
+この場合は `TRUST_PROXY=1` と `PUBLIC_URL`（発行された URL）を設定して起動してください。
+
+### C. Docker
+
+```powershell
+docker build -t inalco-board .
+docker run -p 3000:3000 -v inalco-data:/app/data -e TRUST_PROXY=1 inalco-board
+```
+
+## 改造のヒント
+
+| 変えたいこと | 場所 |
+|---|---|
+| ルームの数や名前 | 環境変数 `ROOMS`、表示名は `public/app.js` の `room:` |
+| 文言（日本語・フランス語） | `public/app.js` の `I18N` |
+| 色・レイアウト | `public/style.css` の先頭の `:root` |
+| 対応する画像形式・変換方法 | `server.js` の `normalize()` |
+| 保存期間 | 環境変数 `TTL_HOURS` |
+
+## しくみ
+
+- `server.js` — Express のサーバー。画像は [sharp](https://sharp.pixelplumbing.com/) で WebP に変換し、HEIC は [heic-decode](https://github.com/catdad-experiments/heic-decode) で読み込みます。メタデータは `data/<id>/meta.json` に保存し、1分ごとに期限切れを削除します。
+- `public/` — 画面（HTML・CSS・JavaScript。ビルド不要）
+
+## ライセンス
+
+MIT

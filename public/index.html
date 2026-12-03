@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1d3557">
+  <title>INALCO 交流会 画像ボード</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">日仏</span>
+      <span class="brand-text">
+        <strong data-i18n="title">INALCO 交流会 画像ボード</strong>
+        <small data-i18n="subtitle">日仏オンライン交流会</small>
+      </span>
+    </a>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-lang="ja">日本語</button>
+      <button type="button" data-lang="fr">Français</button>
+    </div>
+  </header>
+
+  <!-- ルーム選択（入口） -->
+  <main id="lobby" class="lobby" hidden>
+    <h1 data-i18n="lead">ルームを選んでください</h1>
+    <p class="note" id="lobbyNote"></p>
+    <nav id="rooms" class="rooms" aria-label="rooms"></nav>
+  </main>
+
+  <!-- ルームのボード -->
+  <main id="board" class="board" hidden>
+    <div class="board-head">
+      <a class="back" href="/" data-i18n="back">ルーム一覧へ</a>
+      <h1 id="roomTitle"></h1>
+      <span id="count" class="count"></span>
+    </div>
+
+    <section id="drop" class="drop" tabindex="0" role="button" aria-describedby="dropHint">
+      <svg class="drop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <p class="drop-title only-desktop" data-i18n="dropTitle">ここに画像をドラッグ＆ドロップ</p>
+      <p class="drop-title only-touch" data-i18n="mobilePick">写真を選ぶ / 撮る</p>
+      <p id="dropHint" class="drop-hint only-desktop" data-i18n="dropHint">クリックで選択 ・ Ctrl+V で貼り付け</p>
+      <p class="drop-formats" data-i18n="formats"></p>
+      <input type="file" id="file" multiple hidden
+        accept="image/*,.heic,.heif,.hif,.avif,.jxl,.tif,.tiff,.bmp,.ico,.svg,.psd,.dng,.cr2,.cr3,.nef,.arw,.orf,.rw2,.raf,.pef,.srw">
+    </section>
+
+    <div class="tools">
+      <label class="field">
+        <span data-i18n="yourName">お名前（任意）</span>
+        <input type="text" id="author" maxlength="40" autocomplete="nickname">
+      </label>
+      <button type="button" id="pasteBtn" class="btn" data-i18n="pasteBtn" hidden>クリップボードから貼り付け</button>
+      <label class="field" id="pwField" hidden>
+        <span data-i18n="uploadPw">アップロード用パスワード</span>
+        <input type="password" id="pwInput" autocomplete="current-password">
+      </label>
+    </div>
+
+    <ul id="queue" class="queue" aria-live="polite"></ul>
+
+    <p id="empty" class="empty" data-i18n="empty" hidden>まだ画像はありません。</p>
+    <ul id="grid" class="grid"></ul>
+  </main>
+
+  <footer class="foot">
+    <span id="ttlNote"></span>
+    <span class="author-area">
+      <span id="authorBadge" class="badge" hidden></span>
+      <button type="button" id="loginBtn" class="link" data-i18n="authorLogin" hidden>オーサーとしてログイン</button>
+      <button type="button" id="logoutBtn" class="link" data-i18n="logout" hidden>ログアウト</button>
+    </span>
+  </footer>
+
+  <!-- 画像ビューア -->
+  <div id="viewer" class="viewer" hidden role="dialog" aria-modal="true">
+    <div class="v-bar">
+      <div class="v-text">
+        <span id="vName" class="v-name"></span>
+        <span id="vInfo" class="v-info"></span>
+      </div>
+      <div class="v-actions">
+        <a id="vDownload" class="btn" download data-i18n="download">原本を保存</a>
+        <button type="button" id="vCopy" class="btn" data-i18n="copy">リンクをコピー</button>
+        <button type="button" id="vDelete" class="btn danger" data-i18n="del" hidden>削除</button>
+        <button type="button" id="vClose" class="btn icon" aria-label="close">✕</button>
+      </div>
+    </div>
+    <div class="v-stage" id="vStage">
+      <button type="button" id="vPrev" class="nav prev" aria-label="previous">‹</button>
+      <img id="vImg" alt="">
+      <div id="vPh" class="ph big" hidden></div>
+      <button type="button" id="vNext" class="nav next" aria-label="next">›</button>
+    </div>
+  </div>
+
+  <div id="dragOverlay" class="drag-overlay" hidden><span data-i18n="dropNow">ドロップしてアップロード</span></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

@@ -1,0 +1,570 @@
+// INALCO 交流会 画像ボード — 24時間で自動削除される画像共有サーバー
+// 設定はすべて環境変数で変えられます（README.md 参照）。
+
+import express from 'express';
+import multer from 'multer';
+import sharp from 'sharp';
+import heicDecode from 'heic-decode';
+import bmp from 'bmp-js';
+import decodeIco from 'decode-ico';
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import { mkdirSync, rmSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const MB = 1024 * 1024;
+
+// ---------------------------------------------------------------- 設定
+const str = (k, d = '') => (process.env[k] ?? d).trim();
+const num = (k, d) => {
+  const v = Number(process.env[k]);
+  return Number.isFinite(v) && v > 0 ? v : d;
+};
+
+const config = {
+  port: num('PORT', 3000),
+  dataDir: path.resolve(str('DATA_DIR') || path.join(__dirname, 'data')),
+  ttlHours: num('TTL_HOURS', 24),
+  rooms: str('ROOMS', '1,2,3').split(',').map((s) => s.trim()).filter((s) => /^[A-Za-z0-9_-]{1,20}$/.test(s)),
+  maxFileMb: num('MAX_FILE_MB', 50),
+  maxFilesPerHour: num('MAX_FILES_PER_HOUR', 300),
+  maxTotalMb: num('MAX_TOTAL_MB', 5000),
+  displayMaxPx: Math.min(num('DISPLAY_MAX_PX', 2560), 16000),
+  keepOriginal: str('KEEP_ORIGINAL', 'true') !== 'false',
+  uploadPassword: str('UPLOAD_PASSWORD'),
+  // オーサー（管理者）: GitHub ログイン
+  githubClientId: str('GITHUB_CLIENT_ID'),
+  githubClientSecret: str('GITHUB_CLIENT_SECRET'),
+  adminGithubUser: str('ADMIN_GITHUB_USER').toLowerCase(),
+  // オーサー（管理者）: GitHub を使わない場合の予備パスワード
+  adminPassword: str('ADMIN_PASSWORD'),
+  publicUrl: str('PUBLIC_URL').replace(/\/+$/, ''),
+  sessionSecret: str('SESSION_SECRET') || crypto.randomBytes(32).toString('hex'),
+  trustProxy: str('TRUST_PROXY'),
+};
+if (!config.rooms.length) config.rooms = ['1', '2', '3'];
+const TTL_MS = config.ttlHours * 3600_000;
+const githubLogin = Boolean(config.githubClientId && config.githubClientSecret && config.adminGithubUser);
+
+const TMP_DIR = path.join(config.dataDir, '.tmp');
+rmSync(TMP_DIR, { recursive: true, force: true });
+mkdirSync(TMP_DIR, { recursive: true });
+
+// ---------------------------------------------------------------- 画像の保管
+const ID_RE = /^[A-Za-z0-9_-]{12}$/;
+const images = new Map(); // id -> meta
+
+const newId = () => crypto.randomBytes(9).toString('base64url');
+const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest();
+const safeEqual = (a, b) => crypto.timingSafeEqual(sha256(a), sha256(b));
+const dirOf = (id) => path.join(config.dataDir, id);
+const isLive = (m) => m.expiresAt > Date.now();
+
+function publicMeta(m) {
+  const { deleteKeyHash, ...rest } = m;
+  return rest;
+}
+
+function getLive(id) {
+  if (!ID_RE.test(id)) return null;
+  const m = images.get(id);
+  if (!m) return null;
+  if (!isLive(m)) {
+    removeImage(id);
+    return null;
+  }
+  return m;
+}
+
+async function removeImage(id) {
+  const m = images.get(id);
+  images.delete(id);
+  await fs.rm(dirOf(id), { recursive: true, force: true });
+  if (m) notifyRoom(m.room);
+}
+
+async function loadExisting() {
+  const entries = await fs.readdir(config.dataDir, { withFileTypes: true });
+  for (const e of entries) {
+    if (!e.isDirectory() || !ID_RE.test(e.name)) continue;
+    try {
+      const meta = JSON.parse(await fs.readFile(path.join(dirOf(e.name), 'meta.json'), 'utf8'));
+      if (meta.id !== e.name) throw new Error('id mismatch');
+      images.set(meta.id, meta);
+    } catch {
+      await fs.rm(dirOf(e.name), { recursive: true, force: true });
+    }
+  }
+}
+
+async function cleanup() {
+  for (const [id, m] of images) if (!isLive(m)) await removeImage(id);
+}
+
+const totalBytes = () => [...images.values()].reduce((s, m) => s + (m.diskBytes || 0), 0);
+
+// ---------------------------------------------------------------- 画像形式の判定と変換
+// sharp（libvips）が読めない形式でも、拡張子がこれらなら「プレビューなし」で保管してダウンロードできるようにする
+const KNOWN_IMAGE_EXT = new Set(
+  ('jpg jpeg jpe jfif pjpeg pjp png apng gif webp avif heic heif hif tif tiff bmp dib ico cur svg svgz ' +
+    'jxl jp2 j2k jpf jpx jpm psd psb xcf kra ora exr hdr dds tga pcx ppm pgm pbm pnm qoi ' +
+    'dng cr2 cr3 crw nef nrw arw srf sr2 orf rw2 raf pef srw x3f 3fr erf kdc mrw rwl iiq mef mos dcr raw')
+    .split(' '),
+);
+const HEIF_BRANDS = new Set(['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'hevm', 'hevs', 'mif1', 'msf1', 'mif2']);
+const JPEG_SOI = Buffer.from([0xff, 0xd8, 0xff]);
+
+function fixName(raw) {
+  const name = String(raw || 'image')
+    .replace(/[\u0000-\u001f\u007f/\\]/g, '_')
+    .trim()
+    .slice(0, 200);
+  return name || 'image';
+}
+
+const extOf = (name) => (/\.([A-Za-z0-9]{1,10})$/.exec(name)?.[1] || '').toLowerCase();
+const isHeif = (b) => b.length > 12 && b.toString('latin1', 4, 8) === 'ftyp' && HEIF_BRANDS.has(b.toString('latin1', 8, 12));
+
+// メタデータだけ読めて画素をデコードできない形式（HEVC の HEIC など）もあるので、実際に縮小して確かめる
+async function trySharp(input, opts = {}) {
+  const meta = await sharp(input, { ...opts, failOn: 'none' }).metadata();
+  await sharp(input, { ...opts, failOn: 'none' }).resize(16, 16, { fit: 'inside' }).raw().toBuffer();
+  return meta;
+}
+
+const rawInput = (width, height, data) => ({
+  input: Buffer.from(data.buffer, data.byteOffset, data.byteLength),
+  opts: { raw: { width, height, channels: 4 } },
+  meta: { width, height, format: 'raw' },
+});
+
+// どんな画像ファイルでも sharp に渡せる形にそろえる。表示用に変換できなければ input: null
+async function normalize(buf, ext, mime) {
+  // 1) JPEG / PNG / GIF / WebP / AVIF / TIFF / SVG など
+  try {
+    const meta = await trySharp(buf);
+    return { input: buf, opts: {}, meta, via: meta.format };
+  } catch {}
+
+  // 2) HEIC / HEIF（iPhone の写真）
+  if (isHeif(buf)) {
+    try {
+      const { width, height, data } = await heicDecode({ buffer: buf });
+      return { ...rawInput(width, height, data), via: 'heic' };
+    } catch {}
+  }
+
+  // 3) BMP
+  if (buf.length > 2 && buf.toString('latin1', 0, 2) === 'BM') {
+    try {
+      const { width, height, data } = bmp.decode(buf); // ABGR の並び
+      const out = Buffer.alloc(width * height * 4);
+      let anyAlpha = false;
+      for (let i = 0; i < out.length; i += 4) if (data[i]) { anyAlpha = true; break; }
+      for (let i = 0; i < out.length; i += 4) {
+        out[i] = data[i + 3];
+        out[i + 1] = data[i + 2];
+        out[i + 2] = data[i + 1];
+        out[i + 3] = anyAlpha ? data[i] : 255;
+      }
+      return { ...rawInput(width, height, out), via: 'bmp' };
+    } catch {}
+  }
+
+  // 4) ICO / CUR
+  if (buf.length > 4 && buf[0] === 0 && buf[1] === 0 && (buf[2] === 1 || buf[2] === 2) && buf[3] === 0) {
+    try {
+      const best = decodeIco(buf).sort((a, b) => b.width * b.height - a.width * a.height)[0];
+      if (best.type === 'png') {
+        const input = Buffer.from(best.data);
+        return { input, opts: {}, meta: await trySharp(input), via: 'ico' };
+      }
+      return { ...rawInput(best.width, best.height, best.data), via: 'ico' };
+    } catch {}
+  }
+
+  const looksLikeImage = KNOWN_IMAGE_EXT.has(ext) || String(mime).startsWith('image/');
+  if (!looksLikeImage) {
+    const e = new Error('画像ファイルではないようです');
+    e.status = 415;
+    e.expose = true;
+    throw e;
+  }
+
+  // 5) カメラの RAW（CR2 / NEF / ARW / DNG …）や PSD などは、中に埋め込まれた JPEG プレビューを探す
+  let best = null;
+  for (let idx = buf.indexOf(JPEG_SOI), tries = 0; idx !== -1 && tries < 40; idx = buf.indexOf(JPEG_SOI, idx + 3), tries++) {
+    const slice = buf.subarray(idx);
+    try {
+      const meta = await trySharp(slice);
+      if (meta.format === 'jpeg' && (!best || meta.width * meta.height > best.meta.width * best.meta.height)) {
+        best = { input: slice, opts: {}, meta, via: 'embedded-jpeg' };
+      }
+    } catch {}
+  }
+  if (best && best.meta.width >= 64) return best;
+
+  // 6) それでも無理なら、プレビューなしで原本だけ保管
+  return { input: null, via: 'none' };
+}
+
+function limiter(max) {
+  let active = 0;
+  const queue = [];
+  const next = () => {
+    if (active >= max || !queue.length) return;
+    active++;
+    const { fn, resolve, reject } = queue.shift();
+    fn().then(resolve, reject).finally(() => {
+      active--;
+      next();
+    });
+  };
+  return (fn) => new Promise((resolve, reject) => {
+    queue.push({ fn, resolve, reject });
+    next();
+  });
+}
+const processLimit = limiter(2);
+
+async function processFile(file, room, author) {
+  const buf = await fs.readFile(file.path);
+  const name = fixName(file.originalname);
+  const ext = extOf(name);
+  const norm = await normalize(buf, ext, file.mimetype);
+
+  const id = newId();
+  const dir = dirOf(id);
+  await fs.mkdir(dir);
+  const deleteKey = crypto.randomBytes(18).toString('base64url');
+  try {
+    let width = null;
+    let height = null;
+    let animated = false;
+    let diskBytes = 0;
+    if (norm.input) {
+      const m = norm.meta;
+      animated = (m.pages || 1) > 1 && (m.format === 'gif' || m.format === 'webp');
+      width = m.width;
+      height = m.height;
+      if ((m.orientation || 1) >= 5) [width, height] = [height, width];
+
+      // 表示用（EXIF・位置情報は sharp が自動で取り除く）
+      let d = sharp(norm.input, { ...norm.opts, failOn: 'none', animated });
+      if (!animated) d = d.rotate();
+      const max = config.displayMaxPx;
+      const di = await d
+        .resize({ width: max, height: max, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 85 })
+        .toFile(path.join(dir, 'display.webp'));
+      // 一覧用サムネイル
+      const ti = await sharp(norm.input, { ...norm.opts, failOn: 'none' })
+        .rotate()
+        .resize(600, 600, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 78 })
+        .toFile(path.join(dir, 'thumb.webp'));
+      diskBytes += di.size + ti.size;
+    }
+    const keepOriginal = config.keepOriginal || !norm.input;
+    if (keepOriginal) {
+      await fs.copyFile(file.path, path.join(dir, 'original'));
+      diskBytes += buf.length;
+    }
+
+    const now = Date.now();
+    const meta = {
+      id,
+      room,
+      name,
+      ext,
+      author,
+      size: buf.length,
+      width,
+      height,
+      animated,
+      hasPreview: Boolean(norm.input),
+      hasOriginal: keepOriginal,
+      format: norm.via,
+      createdAt: now,
+      expiresAt: now + TTL_MS,
+      diskBytes,
+      deleteKeyHash: sha256(deleteKey).toString('hex'),
+    };
+    await fs.writeFile(path.join(dir, 'meta.json'), JSON.stringify(meta));
+    images.set(id, meta);
+    notifyRoom(room);
+    return { ...publicMeta(meta), deleteKey };
+  } catch (e) {
+    await fs.rm(dir, { recursive: true, force: true });
+    throw e;
+  }
+}
+
+// ---------------------------------------------------------------- オーサー（管理者）のログイン
+const COOKIE = 'inalco_admin';
+
+function parseCookies(req) {
+  const out = {};
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+const sign = (v) => crypto.createHmac('sha256', config.sessionSecret).update(v).digest('base64url');
+function makeToken(obj) {
+  const p = Buffer.from(JSON.stringify(obj)).toString('base64url');
+  return `${p}.${sign(p)}`;
+}
+function readToken(t) {
+  const [p, s] = String(t || '').split('.');
+  if (!p || !s || !safeEqual(s, sign(p))) return null;
+  try {
+    const o = JSON.parse(Buffer.from(p, 'base64url').toString('utf8'));
+    return o.exp > Date.now() ? o : null;
+  } catch {
+    return null;
+  }
+}
+const adminOf = (req) => readToken(parseCookies(req)[COOKIE]);
+const cookieOpts = (req, maxAge) => ({ httpOnly: true, sameSite: 'lax', secure: req.secure, path: '/', maxAge });
+const baseUrl = (req) => config.publicUrl || `${req.protocol}://${req.get('host')}`;
+
+// ---------------------------------------------------------------- リアルタイム更新（Server-Sent Events）
+const listeners = new Map(); // room -> Set<res>
+function notifyRoom(room) {
+  for (const res of listeners.get(room) || []) res.write('event: change\ndata: {}\n\n');
+}
+
+// ---------------------------------------------------------------- アクセス制限
+const hits = new Map();
+function rateOk(ip) {
+  const now = Date.now();
+  let h = hits.get(ip);
+  if (!h || h.reset < now) hits.set(ip, (h = { count: 0, reset: now + 3600_000 }));
+  if (h.count >= config.maxFilesPerHour) return false;
+  h.count++;
+  return true;
+}
+
+function checkUploadPassword(req, res, next) {
+  if (!config.uploadPassword) return next();
+  let got = '';
+  try {
+    got = decodeURIComponent(String(req.get('x-upload-password') || ''));
+  } catch {}
+  if (safeEqual(got, config.uploadPassword)) return next();
+  res.status(401).json({ error: 'password' });
+}
+
+function roomParam(req, res, next) {
+  if (config.rooms.includes(req.params.room)) return next();
+  res.status(404).json({ error: 'room' });
+}
+
+// ---------------------------------------------------------------- ルーティング
+const app = express();
+app.disable('x-powered-by');
+if (config.trustProxy) {
+  const v = config.trustProxy;
+  app.set('trust proxy', v === 'true' ? true : /^\d+$/.test(v) ? Number(v) : v);
+}
+
+app.use((req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'same-origin',
+    'X-Frame-Options': 'DENY',
+    'Content-Security-Policy':
+      "default-src 'self'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; " +
+      "connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://github.com",
+  });
+  next();
+});
+
+const indexHtml = path.join(__dirname, 'public', 'index.html');
+app.use(express.static(path.join(__dirname, 'public'), { index: false, maxAge: '1h' }));
+app.get(['/', '/r/:room', '/r/:room/i/:id'], (req, res) => res.set('Cache-Control', 'no-cache').sendFile(indexHtml));
+
+app.get('/api/config', (req, res) => {
+  res.json({
+    ttlHours: config.ttlHours,
+    maxFileMb: config.maxFileMb,
+    rooms: config.rooms,
+    uploadPasswordRequired: Boolean(config.uploadPassword),
+    githubLogin,
+    passwordLogin: Boolean(config.adminPassword),
+  });
+});
+
+app.get('/api/me', (req, res) => {
+  const a = adminOf(req);
+  res.set('Cache-Control', 'no-store').json({ admin: Boolean(a), login: a?.login || null });
+});
+
+app.get('/api/rooms', (req, res) => {
+  const counts = Object.fromEntries(config.rooms.map((r) => [r, 0]));
+  for (const m of images.values()) if (isLive(m) && m.room in counts) counts[m.room]++;
+  res.set('Cache-Control', 'no-store').json({ rooms: config.rooms.map((id) => ({ id, count: counts[id] })) });
+});
+
+app.get('/api/rooms/:room/images', roomParam, (req, res) => {
+  const list = [...images.values()]
+    .filter((m) => m.room === req.params.room && isLive(m))
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .map(publicMeta);
+  res.set('Cache-Control', 'no-store').json({ images: list, now: Date.now() });
+});
+
+app.get('/api/rooms/:room/events', roomParam, (req, res) => {
+  res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+  res.flushHeaders();
+  res.write('retry: 5000\n\n');
+  const room = req.params.room;
+  if (!listeners.has(room)) listeners.set(room, new Set());
+  listeners.get(room).add(res);
+  const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
+  req.on('close', () => {
+    clearInterval(ping);
+    listeners.get(room).delete(res);
+  });
+});
+
+const upload = multer({
+  dest: TMP_DIR,
+  defParamCharset: 'utf8', // 日本語・フランス語のファイル名をそのまま受け取る
+  limits: { fileSize: config.maxFileMb * MB, files: 1, fields: 5, fieldSize: 1024 },
+}).single('file');
+
+app.post('/api/rooms/:room/upload', roomParam, checkUploadPassword, (req, res) => {
+  if (!rateOk(req.ip)) return res.status(429).json({ error: 'rate' });
+  upload(req, res, async (err) => {
+    const f = req.file;
+    try {
+      if (err) {
+        const big = err.code === 'LIMIT_FILE_SIZE';
+        return res.status(big ? 413 : 400).json({ error: big ? 'too_big' : 'upload' });
+      }
+      if (!f) return res.status(400).json({ error: 'no_file' });
+      if (totalBytes() + f.size * 1.5 > config.maxTotalMb * MB) return res.status(507).json({ error: 'full' });
+      const author = String(req.body?.author || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
+      const result = await processLimit(() => processFile(f, req.params.room, author));
+      res.status(201).json(result);
+    } catch (e) {
+      if (!e.expose) console.error('upload failed:', e);
+      res.status(e.status || 500).json({ error: e.status === 415 ? 'not_image' : 'process' });
+    } finally {
+      if (f) fs.rm(f.path, { force: true }).catch(() => {});
+    }
+  });
+});
+
+app.get('/api/images/:id', (req, res) => {
+  const m = getLive(req.params.id);
+  if (!m) return res.status(404).json({ error: 'not_found' });
+  res.set('Cache-Control', 'no-store').json({ image: publicMeta(m), now: Date.now() });
+});
+
+// 削除できるのは、アップロードした本人（削除キーを持つ端末）とオーサーだけ
+app.delete('/api/images/:id', async (req, res) => {
+  const m = getLive(req.params.id);
+  if (!m) return res.status(404).json({ error: 'not_found' });
+  const key = String(req.get('x-delete-key') || '');
+  const owner = key && safeEqual(sha256(key).toString('hex'), m.deleteKeyHash);
+  if (!owner && !adminOf(req)) return res.status(403).json({ error: 'forbidden' });
+  await removeImage(m.id);
+  res.status(204).end();
+});
+
+app.get('/f/:id/:kind', (req, res) => {
+  const m = getLive(req.params.id);
+  const kind = req.params.kind;
+  if (!m || !['display', 'thumb', 'original'].includes(kind)) return res.status(404).end();
+  const left = Math.max(0, Math.floor((m.expiresAt - Date.now()) / 1000));
+  const headers = { 'Cache-Control': `private, max-age=${left}, immutable` };
+  if (kind === 'original') {
+    if (!m.hasOriginal) return res.status(404).end();
+    // 原本はどんな中身でもブラウザで実行させず、必ずダウンロードとして渡す
+    return res.download(path.join(dirOf(m.id), 'original'), m.name, { headers: { ...headers, 'Content-Type': 'application/octet-stream' } });
+  }
+  if (!m.hasPreview) return res.status(404).end();
+  res.sendFile(path.join(dirOf(m.id), `${kind}.webp`), { headers });
+});
+
+// --- GitHub ログイン
+app.get('/auth/github', (req, res) => {
+  if (!githubLogin) return res.status(404).send('GitHub login is not configured');
+  const state = crypto.randomBytes(16).toString('base64url');
+  const back = typeof req.query.back === 'string' && /^\/[A-Za-z0-9/_-]*$/.test(req.query.back) ? req.query.back : '/';
+  res.cookie('oauth_state', makeToken({ state, back, exp: Date.now() + 10 * 60_000 }), cookieOpts(req, 10 * 60_000));
+  const u = new URL('https://github.com/login/oauth/authorize');
+  u.searchParams.set('client_id', config.githubClientId);
+  u.searchParams.set('redirect_uri', `${baseUrl(req)}/auth/github/callback`);
+  u.searchParams.set('state', state);
+  u.searchParams.set('allow_signup', 'false');
+  res.redirect(u.toString());
+});
+
+app.get('/auth/github/callback', async (req, res) => {
+  const saved = readToken(parseCookies(req).oauth_state);
+  res.clearCookie('oauth_state', { path: '/' });
+  if (!githubLogin || !saved || saved.state !== req.query.state || !req.query.code) {
+    return res.status(400).send('ログインに失敗しました（もう一度お試しください）');
+  }
+  try {
+    const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_id: config.githubClientId,
+        client_secret: config.githubClientSecret,
+        code: String(req.query.code),
+        redirect_uri: `${baseUrl(req)}/auth/github/callback`,
+      }),
+    });
+    const { access_token: token } = await tokenRes.json();
+    if (!token) throw new Error('no access token');
+    const userRes = await fetch('https://api.github.com/user', {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'inalco-image-board' },
+    });
+    const user = await userRes.json();
+    if (String(user.login || '').toLowerCase() !== config.adminGithubUser) {
+      return res.status(403).send('このGitHubアカウントはオーサーではありません');
+    }
+    res.cookie(COOKIE, makeToken({ login: user.login, exp: Date.now() + 7 * 86400_000 }), cookieOpts(req, 7 * 86400_000));
+    res.redirect(saved.back || '/');
+  } catch (e) {
+    console.error('github login failed:', e);
+    res.status(502).send('GitHub との通信に失敗しました');
+  }
+});
+
+// --- 予備: パスワードでオーサーとしてログイン（ADMIN_PASSWORD を設定したときだけ）
+app.post('/auth/password', express.json({ limit: '2kb' }), (req, res) => {
+  if (!config.adminPassword) return res.status(404).json({ error: 'disabled' });
+  if (!safeEqual(String(req.body?.password || ''), config.adminPassword)) return res.status(401).json({ error: 'password' });
+  res.cookie(COOKIE, makeToken({ login: 'author', exp: Date.now() + 7 * 86400_000 }), cookieOpts(req, 7 * 86400_000));
+  res.json({ ok: true });
+});
+
+app.post('/auth/logout', (req, res) => {
+  res.clearCookie(COOKIE, { path: '/' });
+  res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------- 起動
+await loadExisting();
+await cleanup();
+setInterval(() => {
+  cleanup().catch((e) => console.error('cleanup failed:', e));
+  const now = Date.now();
+  for (const [ip, h] of hits) if (h.reset < now) hits.delete(ip);
+}, 60_000);
+
+app.listen(config.port, () => {
+  console.log(`INALCO image board: http://localhost:${config.port}`);
+  console.log(`  rooms: ${config.rooms.join(', ')} / TTL: ${config.ttlHours}h / data: ${config.dataDir}`);
+  console.log(`  author login: ${githubLogin ? `GitHub (@${config.adminGithubUser})` : config.adminPassword ? 'password' : 'disabled'}`);
+});

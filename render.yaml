@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: inalco-image-board
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/config
+    envVars:
+      - key: TRUST_PROXY
+        value: "1"
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ROOMS
+        value: "1,2,3"
+      - key: TTL_HOURS
+        value: "24"
+      - key: PUBLIC_URL
+        sync: false
+      - key: ADMIN_GITHUB_USER
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
