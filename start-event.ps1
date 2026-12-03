@@ -52,8 +52,8 @@ foreach ($line in [IO.File]::ReadAllLines((Join-Path $PSScriptRoot '.env'))) {
 }
 $port = if ($settings['PORT']) { $settings['PORT'] } else { '3000' }
 $rooms = if ($settings['ROOMS']) { $settings['ROOMS'].Split(',') | ForEach-Object { $_.Trim() } } else { @('1', '2', '3') }
-if (-not $settings['GITHUB_CLIENT_ID']) {
-  Write-Host '  ※ .env の GITHUB_CLIENT_ID が空なので、オーサーのログインは無効です（アップロードした本人の削除はできます）。' -ForegroundColor Yellow
+if (-not $settings['GITHUB_CLIENT_ID'] -and -not $settings['ADMIN_PASSWORD']) {
+  Write-Host '  ※ .env の GITHUB_CLIENT_ID も ADMIN_PASSWORD も空なので、オーサーのログインは無効です（アップロードした本人の削除はできます）。' -ForegroundColor Yellow
 }
 
 # 固定の入口リンク（setup-entrance.cmd で用意したもの）

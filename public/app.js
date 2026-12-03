@@ -73,8 +73,34 @@ const I18N = {
   confirmCount: (n) => [`${n} 枚の画像をアップロードします`, `${n} image${n > 1 ? 's' : ''} à envoyer`],
   editTitle: ['画像の情報を編集', 'Modifier les informations'],
   yourName: ['お名前', 'Votre nom'],
-  whyChill: ['なぜチル？', 'Pourquoi c’est « chill » ?'],
-  whyChillPh: ['この画像のどこが「チル」なのか、ひとこと', 'En quelques mots : qu’est-ce qui est « chill » ici ?'],
+  // 作品のタイトル（美術館のプレート）
+  untitled: ['無題', 'Sans titre'],
+  provTitle: ['仮タイトル', 'Titre provisoire'],
+  provTitleHint: [
+    '写真に仮タイトルを付けてください（日本語・フランス語）。みんなの案と投票で、最終的なタイトルが決まります',
+    'Donnez un titre provisoire à chaque photo (japonais et français). Le titre final sera choisi par vote parmi les propositions',
+  ],
+  titleJaPh: ['日本語のタイトル', 'Titre en japonais'],
+  titleFrPh: ['フランス語のタイトル', 'Titre en français'],
+  proposals: ['タイトル案', 'Propositions de titre'],
+  proposalCount: (n) => [`案 ${n}`, `${n} proposition${n > 1 ? 's' : ''}`],
+  voteHint: [
+    'いちばん票が多い案が作品のタイトルになります。投票は1枚につき1人1票（別の案に移せます）',
+    'Le titre le plus voté devient le titre de l’œuvre. Une voix par personne et par photo (modifiable)',
+  ],
+  vote: ['投票', 'Voter'],
+  myVote: ['投票済み', 'Mon vote'],
+  votes: (n) => [`${n} 票`, `${n} voix`],
+  leading: ['いまのタイトル', 'Titre actuel'],
+  byUploader: ['投稿者の仮タイトル', 'titre provisoire de l’auteur·e'],
+  propose: ['案を出す', 'Proposer'],
+  proposeHint: ['日本語とフランス語、片方だけでもOK', 'En japonais, en français, ou les deux'],
+  proposeFail: ['案を出せませんでした', 'Impossible d’envoyer la proposition'],
+  proposeEmpty: ['日本語かフランス語でタイトル案を書いてください', 'Écrivez une proposition en japonais ou en français'],
+  duplicate: ['同じ案がもうあります。そちらに投票してください', 'Cette proposition existe déjà : votez pour elle'],
+  confirmDelProposal: ['このタイトル案を削除しますか？', 'Supprimer cette proposition ?'],
+  voteFail: ['投票できませんでした', 'Impossible d’enregistrer le vote'],
+  photoBy: (n) => [`写真: ${n}`, `Photo : ${n}`],
   optional: ['任意', 'facultatif'],
   tags: ['タグ', 'Tags'],
   tagsHint: ['# かカンマで区切る・8個まで', 'séparés par # ou virgules, 8 max'],
@@ -135,6 +161,7 @@ const state = {
   viewerId: null,
   keys: loadStore('inalco.keys'), // 自分がアップロードした画像の削除・編集キー
   ckeys: loadStore('inalco.ckeys'), // 自分が書いたコメントの削除キー
+  tkeys: loadStore('inalco.tkeys'), // 自分が出したタイトル案の削除キー
   voter: loadVoter(),
   sort: localStorage.getItem('inalco.sort') === 'top' ? 'top' : 'new',
   tag: null, // タグでの絞り込み
@@ -248,10 +275,12 @@ function applyTexts() {
     bi($('#roomTitle'), 'room', state.room);
     document.title = `${t('room', state.room)} — INALCO`;
   }
-  $('#fCaption').placeholder = pair('whyChillPh').join('\n');
   $('#fTags').placeholder = '#夕日 #音楽 #café';
   $('#cText').placeholder = t('commentPh');
   $('#cName').placeholder = t('namePh');
+  $('#pJa').placeholder = t('titleJaPh');
+  $('#pFr').placeholder = t('titleFrPh');
+  $('#pName').placeholder = t('namePh');
   $('#vLike').title = t('like');
   $('#vCopy').title = t('copy');
   $('#vDelete').title = t('del');
@@ -437,52 +466,78 @@ async function fetchImages() {
 const hasTag = (m, tag) => (m.tags || []).some((x) => x.toLowerCase() === tag.toLowerCase());
 const visibleImages = () => (state.tag ? state.images.filter((m) => hasTag(m, state.tag)) : state.images);
 
+// 作品のタイトル（いちばん票が多い案）。まだなければ「無題 / Sans titre」
+const titleText = (m) => (m.title ? [m.title.ja, m.title.fr].filter(Boolean).join(' / ') : '');
+function plaqueTitle(m, node) {
+  const tt = m.title;
+  node.replaceChildren();
+  if (tt && (tt.ja || tt.fr)) {
+    if (tt.ja) node.append(el('span', 'p-ja', tt.ja));
+    if (tt.fr) node.append(el('span', 'p-fr', tt.fr));
+  } else {
+    const [ja, fr] = pair('untitled');
+    node.append(el('span', 'p-ja untitled', ja), el('span', 'p-fr untitled', fr));
+  }
+  return node;
+}
+
+// 美術館の壁に掛かった額縁と、その下の作品プレート
 function card(m) {
-  const li = el('li', 'card');
+  const li = el('li', 'card artwork');
   li.dataset.id = m.id;
-  const b = el('button', 'thumb');
-  b.type = 'button';
-  b.title = m.name;
-  b.addEventListener('click', () => openViewer(m.id));
+  const slot = el('button', 'wall-slot');
+  slot.type = 'button';
+  slot.title = titleText(m) || t('untitled');
+  slot.addEventListener('click', () => openViewer(m.id));
   if (m.hasPreview) {
-    const img = el('img');
+    const img = el('img', 'framed');
     img.loading = 'lazy';
     img.decoding = 'async';
-    img.alt = m.caption || m.name;
+    img.alt = titleText(m) || m.name;
+    // 読み込み前から縦横比どおりの場所を取る
+    if (m.width && m.height) {
+      img.width = m.width;
+      img.height = m.height;
+    }
     img.src = `/f/${m.id}/thumb`;
-    b.append(img);
+    slot.append(img);
   } else {
-    b.append(el('div', 'ph', (m.ext || '?').toUpperCase()));
+    slot.append(el('div', 'framed ph', (m.ext || '?').toUpperCase()));
   }
-  if (m.animated) b.append(el('span', 'tag', 'GIF'));
-  li.append(b);
+  if (m.animated) slot.append(el('span', 'tag', 'GIF'));
+  li.append(slot);
 
-  const body = el('div', 'card-body');
-  if (m.caption) body.append(el('p', 'caption', m.caption));
-  if (m.tags?.length) {
-    const chips = el('div', 'chips');
-    for (const tag of m.tags.slice(0, 4)) chips.append(tagChip(tag, setTagFilter));
-    if (m.tags.length > 4) chips.append(el('span', 'chip more', `+${m.tags.length - 4}`));
-    body.append(chips);
-  }
-  const info = el('div', 'info');
-  const meta = el('div', 'meta');
-  meta.append(el('span', 'who', authorLabel(m.author)));
+  const plaque = el('div', 'plaque');
+  plaque.append(plaqueTitle(m, el('p', 'p-title')));
+  const by = el('p', 'p-by');
+  by.append(el('span', 'who', authorLabel(m.author)));
   const left = el('span', 'left');
   left.dataset.leftId = m.id;
   const rem = remaining(m);
   left.textContent = rem.short;
   left.title = rem.long;
-  meta.append(left);
-  info.append(meta);
+  by.append(left);
+  plaque.append(by);
+  if (m.tags?.length) {
+    const chips = el('div', 'chips');
+    for (const tag of m.tags.slice(0, 3)) chips.append(tagChip(tag, setTagFilter));
+    if (m.tags.length > 3) chips.append(el('span', 'chip more', `+${m.tags.length - 3}`));
+    plaque.append(chips);
+  }
+  const actions = el('div', 'p-actions');
+  const pc = el('button', 'ccount');
+  pc.type = 'button';
+  pc.title = t('proposals');
+  pc.append(iconSvg('M5 5h14M12 5v14M8 19h8'), el('span', null, String(m.proposals?.length || 0)));
+  pc.addEventListener('click', () => openViewer(m.id, true, 'title'));
   const cc = el('button', 'ccount');
   cc.type = 'button';
   cc.title = t('comments');
-  cc.append(commentIcon(), el('span', null, String(m.comments?.length || 0)));
-  cc.addEventListener('click', () => openViewer(m.id, true, true));
-  info.append(cc, likeButton(m));
-  body.append(info);
-  li.append(body);
+  cc.append(iconSvg('M4 5h16v11H8l-4 4z'), el('span', null, String(m.comments?.length || 0)));
+  cc.addEventListener('click', () => openViewer(m.id, true, 'comment'));
+  actions.append(pc, cc, likeButton(m));
+  plaque.append(actions);
+  li.append(plaque);
 
   if (canEdit(m)) {
     const del = el('button', 'card-del', '✕');
@@ -495,13 +550,13 @@ function card(m) {
   return li;
 }
 
-function commentIcon() {
+function iconSvg(d) {
   const s = document.createElementNS(SVG_NS, 'svg');
   s.setAttribute('viewBox', '0 0 24 24');
   s.setAttribute('aria-hidden', 'true');
   s.setAttribute('class', 'cc-icon');
   const p = document.createElementNS(SVG_NS, 'path');
-  p.setAttribute('d', 'M4 5h16v11H8l-4 4z');
+  p.setAttribute('d', d);
   s.append(p);
   return s;
 }
@@ -722,7 +777,7 @@ function onRemoteLike({ id, likes }) {
 
 // ------------------------------------------------------------ 「これでいいですか？」と情報の編集
 const infoDlg = $('#infoDlg');
-let info = { mode: null, files: [], urls: [], id: null };
+let info = { mode: null, files: [], titles: [], urls: [], id: null };
 
 function renderTagChips() {
   const tags = parseTags($('#fTags').value);
@@ -730,26 +785,46 @@ function renderTagChips() {
 }
 $('#fTags').addEventListener('input', renderTagChips);
 
+// 1 枚ごとの行: 左にプレビュー、右に仮タイトル（日本語・フランス語）の欄
+function titleFields(i) {
+  const box = el('div', 'pv-fields');
+  for (const [lang, ph] of [['ja', 'titleJaPh'], ['fr', 'titleFrPh']]) {
+    const inp = el('input');
+    inp.type = 'text';
+    inp.maxLength = 60;
+    inp.lang = lang;
+    inp.autocomplete = 'off';
+    inp.placeholder = t(ph);
+    inp.value = info.titles[i]?.[lang] || '';
+    inp.addEventListener('input', () => (info.titles[i][lang] = inp.value));
+    box.append(inp);
+  }
+  return box;
+}
+
 function renderPreviews() {
   for (const u of info.urls) URL.revokeObjectURL(u);
   info.urls = [];
   const ul = $('#previews');
   if (info.mode === 'edit') {
     const m = byId(info.id);
-    const li = el('li', 'pv');
+    const li = el('li', 'pv-row');
+    const pv = el('div', 'pv');
     if (m?.hasPreview) {
       const img = el('img');
       img.src = `/f/${m.id}/thumb`;
       img.alt = '';
-      li.append(img);
-    } else li.append(el('div', 'ph', (m?.ext || '?').toUpperCase()));
+      pv.append(img);
+    } else pv.append(el('div', 'ph', (m?.ext || '?').toUpperCase()));
+    li.append(pv, titleFields(0));
     ul.replaceChildren(li);
     return;
   }
   bi($('#infoCount'), 'confirmCount', info.files.length);
   ul.replaceChildren(
     ...info.files.map((f, i) => {
-      const li = el('li', 'pv');
+      const li = el('li', 'pv-row');
+      const pv = el('div', 'pv');
       const ext = (f.name.split('.').pop() || '?').toUpperCase();
       if (!f.type || f.type.startsWith('image/')) {
         const img = el('img');
@@ -759,20 +834,23 @@ function renderPreviews() {
         img.alt = f.name;
         // ブラウザが表示できない形式（HEIC・RAW など）は拡張子で表示（アップロード後はサーバーで変換される）
         img.addEventListener('error', () => img.replaceWith(el('div', 'ph', ext)));
-        li.append(img);
-      } else li.append(el('div', 'ph', ext));
-      const cap = el('span', 'pv-name', f.name);
-      cap.title = `${f.name} (${fmtSize(f.size)})`;
-      li.append(cap);
+        pv.append(img);
+      } else pv.append(el('div', 'ph', ext));
       const x = el('button', 'pv-x', '✕');
       x.type = 'button';
       x.title = t('removeFile');
       x.addEventListener('click', () => {
         info.files.splice(i, 1);
+        info.titles.splice(i, 1);
         if (!info.files.length) infoDlg.close();
         else renderPreviews();
       });
-      li.append(x);
+      pv.append(x);
+      const fields = titleFields(i);
+      const cap = el('span', 'pv-name', f.name);
+      cap.title = `${f.name} (${fmtSize(f.size)})`;
+      fields.prepend(cap);
+      li.append(pv, fields);
       return li;
     }),
   );
@@ -782,16 +860,16 @@ function openUploadDialog(files) {
   if (infoDlg.open) {
     if (info.mode === 'upload') {
       info.files.push(...files); // 確認中に追加で貼り付け・ドロップされた分
+      info.titles.push(...files.map(() => ({ ja: '', fr: '' })));
       renderPreviews();
     }
     return;
   }
-  info = { mode: 'upload', files: [...files], urls: [], id: null };
+  info = { mode: 'upload', files: [...files], titles: files.map(() => ({ ja: '', fr: '' })), urls: [], id: null };
   bi($('#infoTitle'), 'confirmTitle');
   bi($('#infoOk'), 'yesUpload');
   $('#infoCount').hidden = false;
   $('#fName').value = myName();
-  $('#fCaption').value = '';
   $('#fTags').value = '';
   renderTagChips();
   renderPreviews();
@@ -800,12 +878,11 @@ function openUploadDialog(files) {
 
 function openEditDialog(m) {
   if (infoDlg.open) return;
-  info = { mode: 'edit', files: [], urls: [], id: m.id };
+  info = { mode: 'edit', files: [], titles: [{ ja: m.titleJa || '', fr: m.titleFr || '' }], urls: [], id: m.id };
   bi($('#infoTitle'), 'editTitle');
   bi($('#infoOk'), 'save');
   $('#infoCount').hidden = true;
   $('#fName').value = m.author || '';
-  $('#fCaption').value = m.caption || '';
   $('#fTags').value = (m.tags || []).map((x) => `#${x}`).join(' ');
   renderTagChips();
   renderPreviews();
@@ -814,7 +891,7 @@ function openEditDialog(m) {
 
 infoDlg.addEventListener('close', () => {
   for (const u of info.urls) URL.revokeObjectURL(u);
-  info = { mode: null, files: [], urls: [], id: null };
+  info = { mode: null, files: [], titles: [], urls: [], id: null };
   $('#previews').replaceChildren();
 });
 $('#infoCancel').addEventListener('click', () => infoDlg.close());
@@ -823,14 +900,14 @@ $('#infoForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const fields = {
     author: $('#fName').value.trim(),
-    caption: $('#fCaption').value.trim(),
     tags: parseTags($('#fTags').value),
   };
   setMyName(fields.author);
+  const titles = info.titles.map((x) => ({ titleJa: x.ja.trim(), titleFr: x.fr.trim() }));
   if (info.mode === 'upload') {
     const files = info.files;
     infoDlg.close();
-    enqueue(files, fields);
+    enqueue(files.map((file, i) => ({ file, ...titles[i] })), fields);
     return;
   }
   if (info.mode === 'edit') {
@@ -838,7 +915,7 @@ $('#infoForm').addEventListener('submit', async (e) => {
     const headers = { 'Content-Type': 'application/json' };
     if (state.keys[id]) headers['X-Delete-Key'] = state.keys[id].key;
     $('#infoOk').disabled = true;
-    const r = await api(`/api/images/${id}`, { method: 'PATCH', headers, body: JSON.stringify(fields) });
+    const r = await api(`/api/images/${id}`, { method: 'PATCH', headers, body: JSON.stringify({ ...fields, ...titles[0] }) });
     $('#infoOk').disabled = false;
     if (!r.ok) return toast(r.status === 403 ? errText('forbidden') : t('saveFail'));
     applyServerImage(r.data.image);
@@ -871,16 +948,17 @@ function addFiles(files) {
   if (list.length) openUploadDialog(list);
 }
 
-function enqueue(files, fields) {
-  for (const f of files) {
+// entries: [{ file, titleJa, titleFr }]、fields: 全部に共通（名前・タグ）
+function enqueue(entries, fields) {
+  for (const { file: f, titleJa, titleFr } of entries) {
     const row = el('li', 'q');
     const status = el('span', 'q-status');
     const bar = el('progress');
     bar.max = 1;
     bar.value = 0;
-    row.append(el('span', 'q-name', f.name), status, bar);
+    row.append(el('span', 'q-name', [titleJa, titleFr].filter(Boolean).join(' / ') || f.name), status, bar);
     $('#queue').prepend(row);
-    const item = { file: f, fields, row, status, bar };
+    const item = { file: f, fields: { ...fields, titleJa, titleFr }, row, status, bar };
     if (f.size > state.config.maxFileMb * 1024 * 1024) fail(item, 'too_big');
     else queue.push(item);
   }
@@ -921,7 +999,8 @@ function uploadOne(item) {
     const xhr = new XMLHttpRequest();
     const fd = new FormData();
     fd.append('author', item.fields.author);
-    fd.append('caption', item.fields.caption);
+    fd.append('titleJa', item.fields.titleJa || '');
+    fd.append('titleFr', item.fields.titleFr || '');
     fd.append('tags', JSON.stringify(item.fields.tags));
     fd.append('file', item.file, item.file.name);
     xhr.open('POST', `/api/rooms/${encodeURIComponent(state.room)}/upload`);
@@ -1081,11 +1160,13 @@ function setupUpload() {
 const viewer = $('#viewer');
 const roomPath = () => `/r/${encodeURIComponent(state.room)}`;
 
-function openViewer(id, push = true, focusComment = false) {
+// focus: 'comment' ならコメント欄へ、'title' ならタイトル案の欄へ
+function openViewer(id, push = true, focus = null) {
   if (!byId(id)) return;
   if (push) history.pushState({ id }, '', `${roomPath()}/i/${id}`);
   showViewer(id);
-  if (focusComment) setTimeout(() => $('#cText').focus(), 50);
+  if (focus === 'comment') setTimeout(() => $('#cText').focus(), 50);
+  if (focus === 'title') setTimeout(() => $('.v-proposals').scrollIntoView({ block: 'start' }), 50);
 }
 
 function showViewer(id) {
@@ -1095,7 +1176,6 @@ function showViewer(id) {
   state.viewerId = id;
   viewer.hidden = false;
   document.body.classList.add('noscroll');
-  $('#vName').textContent = m.name;
   const img = $('#vImg');
   const ph = $('#vPh');
   if (m.hasPreview) {
@@ -1106,7 +1186,7 @@ function showViewer(id) {
       img.src = `/f/${m.id}/display`;
       img.dataset.id = m.id;
     }
-    img.alt = m.caption || m.name;
+    img.alt = titleText(m) || m.name;
   } else {
     img.hidden = true;
     ph.hidden = false;
@@ -1132,21 +1212,64 @@ function showViewer(id) {
   if (changed) {
     $('#cText').value = '';
     $('#cName').value = myName();
+    $('#pJa').value = '';
+    $('#pFr').value = '';
+    $('#pName').value = myName();
     $('.v-panel').scrollTop = 0;
   }
   renderPanel(m);
 }
 
 function renderPanel(m) {
-  $('#vAuthor').textContent = authorLabel(m.author);
+  $('#vName').textContent = titleText(m) || t('untitled');
+  // 作品プレート
+  const plaque = $('#vPlaque');
+  plaque.replaceChildren(plaqueTitle(m, el('p', 'p-title')));
+  if (m.title) {
+    const note = el('p', 'p-note');
+    note.textContent = `${t('votes', m.title.votes)}${m.title.uploader ? ` · ${t('byUploader')}` : ''}`;
+    plaque.append(note);
+  }
+  $('#vAuthor').textContent = t('photoBy', authorLabel(m.author));
   const parts = [];
   if (m.width) parts.push(`${m.width}×${m.height}`);
   parts.push(fmtSize(m.size), remaining(m).short);
   $('#vInfo').textContent = parts.join(' · ');
   $('#vEdit').hidden = !canEdit(m);
-  $('#vCaptionBox').hidden = !m.caption;
-  $('#vCaption').textContent = m.caption || '';
   $('#vTags').replaceChildren(...(m.tags || []).map((tag) => tagChip(tag, setTagFilter)));
+
+  // タイトル案: 票の多い順（同数なら先に出た順）
+  const props = [...(m.proposals || [])].sort((a, b) => b.votes - a.votes);
+  $('#vPCount').textContent = props.length ? `(${props.length})` : '';
+  $('#vProposals').replaceChildren(
+    ...props.map((p) => {
+      const li = el('li', 'proposal');
+      if (m.title?.id === p.id) li.classList.add('leading');
+      const text = el('div', 'pr-text');
+      if (p.ja) text.append(el('span', 'p-ja', p.ja));
+      if (p.fr) text.append(el('span', 'p-fr', p.fr));
+      const who = el('span', 'pr-who');
+      who.textContent = p.uploader ? `${t('provTitle')} · ${authorLabel(p.name)}` : authorLabel(p.name);
+      if (m.title?.id === p.id) who.prepend(el('strong', 'pr-lead', `★ ${t('leading')} · `));
+      text.append(who);
+      const vb = el('button', 'vote');
+      vb.type = 'button';
+      const mine = m.myTitleVote === p.id;
+      vb.setAttribute('aria-pressed', String(mine));
+      vb.title = mine ? t('myVote') : t('vote');
+      vb.append(el('span', 'v-n', String(p.votes)), el('span', 'v-l', mine ? '✓' : '+1'));
+      vb.addEventListener('click', () => voteTitle(m, p));
+      li.append(text, vb);
+      if (!p.uploader && (state.me.admin || state.tkeys[p.id])) {
+        const x = el('button', 'c-del', '✕');
+        x.type = 'button';
+        x.title = t('del');
+        x.addEventListener('click', () => deleteProposal(m, p));
+        li.append(x);
+      }
+      return li;
+    }),
+  );
 
   const comments = m.comments || [];
   $('#vCount').textContent = comments.length ? `(${comments.length})` : '';
@@ -1198,6 +1321,60 @@ $('#commentForm').addEventListener('submit', async (e) => {
   const list = $('#vComments');
   list.lastElementChild?.scrollIntoView({ block: 'nearest' });
 });
+
+// ---- タイトル案を出す・投票する・消す
+$('#proposalForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = state.viewerId;
+  if (!id) return;
+  const ja = $('#pJa').value.trim();
+  const fr = $('#pFr').value.trim();
+  if (!ja && !fr) return toast(t('proposeEmpty'));
+  const name = $('#pName').value.trim();
+  setMyName(name);
+  const btn = $('#proposalForm button[type="submit"]');
+  btn.disabled = true;
+  const r = await api(`/api/images/${id}/titles`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Voter': state.voter },
+    body: JSON.stringify({ ja, fr, name }),
+  });
+  btn.disabled = false;
+  if (!r.ok) {
+    const e2 = r.data?.error;
+    return toast(e2 === 'duplicate' ? t('duplicate') : e2 === 'rate' ? errText('rate') : t('proposeFail'));
+  }
+  const m = byId(id);
+  state.tkeys[r.data.proposalId] = { key: r.data.titleKey, exp: m?.expiresAt ?? Date.now() + 86400_000 };
+  saveStore('inalco.tkeys', state.tkeys);
+  $('#pJa').value = '';
+  $('#pFr').value = '';
+  document.activeElement?.blur();
+  applyServerImage(r.data.image);
+});
+
+async function voteTitle(m, p) {
+  const want = m.myTitleVote !== p.id;
+  const r = await api(`/api/images/${m.id}/titles/${encodeURIComponent(p.id)}/vote`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Voter': state.voter },
+    body: JSON.stringify({ vote: want }),
+  });
+  if (!r.ok) return toast(r.data?.error === 'rate' ? errText('rate') : t('voteFail'));
+  applyServerImage(r.data.image);
+}
+
+async function deleteProposal(m, p) {
+  if (!confirm(pair('confirmDelProposal').join('\n'))) return;
+  const headers = {};
+  if (state.tkeys[p.id]) headers['X-Title-Key'] = state.tkeys[p.id].key;
+  const r = await api(`/api/images/${m.id}/titles/${encodeURIComponent(p.id)}`, { method: 'DELETE', headers });
+  if (!r.ok && r.status !== 404) return toast(errText(r.data?.error || 'forbidden'));
+  delete state.tkeys[p.id];
+  saveStore('inalco.tkeys', state.tkeys);
+  if (r.ok) applyServerImage(r.data.image);
+  else loadImages();
+}
 
 // Enter で送信、Shift+Enter で改行（日本語入力の変換中は送信しない）
 $('#cText').addEventListener('keydown', (e) => {
@@ -1366,6 +1543,7 @@ async function main() {
   }
 
   state.room = room;
+  document.body.classList.add('museum');
   $('#board').hidden = false;
   applyTexts();
   setupUpload();
