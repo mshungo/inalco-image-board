@@ -469,6 +469,9 @@ app.use(express.static(path.join(__dirname, 'public'), { index: false, setHeader
 app.get(['/', '/r/:room', '/r/:room/i/:id'], (req, res) => res.set('Cache-Control', 'no-cache').sendFile(indexHtml));
 
 app.get('/api/config', (req, res) => {
+  // 入口リンク（GitHub Pages）から「ボードが動いているか」を確かめられるように、ここだけ他のサイトからの読み取りを許す
+  res.set('Access-Control-Allow-Origin', '*');
+  res.set('Cache-Control', 'no-store');
   res.json({
     ttlHours: config.ttlHours,
     maxFileMb: config.maxFileMb,

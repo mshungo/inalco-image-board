@@ -124,10 +124,28 @@ $env:ADMIN_PASSWORD = "好きなパスワード"; npm start
 
 注意:
 
-- **起動し直すと URL が変わります**（画像は PC の `data` フォルダに残ります）。参加者には新しい URL を共有してください
+- **起動し直すと URL が変わります**（画像は PC の `data` フォルダに残ります）。下の「固定の入口リンク」を使うと、参加者に配るリンクは変わりません
 - Quick Tunnel は即時通知（SSE）に対応していないため、`.env` の `REALTIME=poll` で4秒ごとに更新を取りに行きます
 - Quick Tunnel は同時に処理中のリクエストが200件までです。数十人規模の交流会なら問題ありません
 - ノート PC はふたを閉じたり電源を抜いたりしないでください
+- 前日から動かしておくときは、Windows Update を一時停止しておくと夜中の自動再起動を防げます
+
+#### 固定の入口リンク（GitHub Pages）
+
+Quick Tunnel の URL は起動のたびに変わるので、**変わらない入口リンク**を GitHub Pages に置けます。
+開いた人は、いま動いているボードへ自動で転送されます（`…/r/1` のようにルームの指定もそのまま引き継ぎます）。
+
+1. [GitHub CLI](https://cli.github.com)（`winget install --id GitHub.cli`）を入れて `gh auth login` でログイン
+2. **`setup-entrance.cmd` をダブルクリック**（最初に 1 回だけ）
+   - このリポジトリに `gh-pages` ブランチ（入口ページだけ）を作り、GitHub Pages を有効にします
+   - `.env` に `ENTRANCE_REPO=アカウント/リポジトリ名` を書き込みます
+   - 入口リンクは `https://アカウント.github.io/リポジトリ名/` になります
+3. あとは `start-event.cmd` で起動するたびに、転送先（`gh-pages` の `url.json`）が自動で新しい URL に書き換わり、反映（1 分ほど）を待ってから入口リンクを表示します
+
+ボードを止めているあいだに入口リンクを開くと「今は開いていません / pas accessible」と表示されます。
+入口ページの見た目は `entrance/index.html` で、直したら `setup-entrance.cmd` をもう一度実行すると反映されます。
+
+> 起動し直した場合、それまでにアップロードした画像を本人が編集・削除する鍵は、前の URL のブラウザに残ったままになります（オーサーは引き続き削除できます）。交流会の前に一度起動して、終わるまで止めないのがいちばん確実です。
 
 ### C. Docker
 
@@ -146,6 +164,7 @@ docker run -p 3000:3000 -v inalco-data:/app/data -e TRUST_PROXY=1 inalco-board
 | 色・レイアウト | `public/style.css` の先頭の `:root` |
 | 対応する画像形式・変換方法 | `server.js` の `normalize()` |
 | 保存期間 | 環境変数 `TTL_HOURS` |
+| 入口リンクのページ | `entrance/index.html`（反映は `setup-entrance.cmd`） |
 
 ## しくみ
 

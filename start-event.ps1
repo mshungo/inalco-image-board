@@ -56,6 +56,22 @@ if (-not $settings['GITHUB_CLIENT_ID']) {
   Write-Host '  ※ .env の GITHUB_CLIENT_ID が空なので、オーサーのログインは無効です（アップロードした本人の削除はできます）。' -ForegroundColor Yellow
 }
 
+# 固定の入口リンク（setup-entrance.cmd で用意したもの）
+$entranceRepo = $settings['ENTRANCE_REPO']
+$entranceUrl = $null
+if ($entranceRepo) {
+  . (Join-Path $PSScriptRoot 'entrance\github.ps1')
+  $script:GhExe = Find-Gh
+  if (-not $script:GhExe) {
+    Write-Host '  ※ GitHub CLI（gh）が見つからないので、入口リンクは更新されません。' -ForegroundColor Yellow
+  } else {
+    $entranceUrl = Get-PagesUrl $entranceRepo
+    if (-not $entranceUrl) {
+      Write-Host '  ※ 入口リンクがまだ用意されていないか、GitHub にログインしていません。setup-entrance.cmd を実行してください。' -ForegroundColor Yellow
+    }
+  }
+}
+
 # ---------------------------------------------------------------- 3. 起動中は PC をスリープさせない
 Add-Type -Namespace InalcoBoard -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
 [InalcoBoard.Power]::SetThreadExecutionState([uint32]'0x80000001') | Out-Null  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
@@ -113,18 +129,46 @@ try {
       $shown = $true
       Write-Step 'URL を発行しました。インターネットから開けるようになるまで待っています…'
       $reachable = Wait-TunnelReady $url
-      if (-not $NoOpen) { Set-Clipboard -Value $url }
+
+      # 入口リンクの転送先を、今回の URL に書き換える
+      $entranceSet = $false
+      if ($entranceUrl) {
+        Write-Step '入口リンクの転送先を、今回の URL に書き換えています…（1分ほど）'
+        if (Set-EntranceTarget $entranceRepo $url) {
+          $entranceSet = $true
+          if (-not (Wait-EntranceTarget $entranceUrl $url)) {
+            Write-Host '  ※ 入口リンクへの反映が遅れています。数分以内に切り替わります。' -ForegroundColor Yellow
+          }
+        } else {
+          Write-Host '  ※ 入口リンクを書き換えられませんでした（gh auth status で GitHub へのログインを確認してください）。今回は下の URL を直接共有してください。' -ForegroundColor Yellow
+        }
+      }
+      $share = if ($entranceSet) { $entranceUrl.TrimEnd('/') } else { $url }
+
+      if (-not $NoOpen) { Set-Clipboard -Value $share }
       Write-Host ''
       Write-Host '  ==================================================================' -ForegroundColor Green
       $copied = if ($NoOpen) { '' } else { '（クリップボードにコピー済み）' }
-      Write-Host "   公開しました！ 参加者に共有する URL$copied" -ForegroundColor Green
+      if ($entranceSet) {
+        Write-Host "   公開しました！ 参加者に共有する入口リンク（毎回同じ）$copied" -ForegroundColor Green
+      } else {
+        Write-Host "   公開しました！ 参加者に共有する URL$copied" -ForegroundColor Green
+      }
       Write-Host ''
-      Write-Host "     $url" -ForegroundColor White
+      Write-Host "     $share" -ForegroundColor White
       Write-Host ''
-      foreach ($r in $rooms) { Write-Host "     ルーム $r : $url/r/$r" }
+      foreach ($r in $rooms) { Write-Host "     ルーム $r : $share/r/$r" }
+      if ($entranceSet) {
+        Write-Host ''
+        Write-Host "     （今回のボードの URL: $url ）" -ForegroundColor Gray
+      }
       Write-Host '  ==================================================================' -ForegroundColor Green
       Write-Host '   ・このウィンドウを閉じると公開が止まります（画像は PC に残ります）' -ForegroundColor Gray
-      Write-Host '   ・起動し直すと URL は変わります。そのときは新しい URL を共有してください' -ForegroundColor Gray
+      if ($entranceSet) {
+        Write-Host '   ・起動し直しても入口リンクは同じです（転送先が自動で切り替わります）' -ForegroundColor Gray
+      } else {
+        Write-Host '   ・起動し直すと URL は変わります。そのときは新しい URL を共有してください' -ForegroundColor Gray
+      }
       Write-Host '   ・ノート PC はふたを閉じたり電源を抜いたりしないでください' -ForegroundColor Gray
       Write-Host ''
       if ($reachable) {

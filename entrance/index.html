@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#1d3557">
+  <title>INALCO 交流会 画像ボード / Échange INALCO</title>
+  <!--
+    固定の「入口リンク」。GitHub Pages で公開し、開いた人を今のボードの URL へ転送する。
+    転送先は同じ場所の url.json（start-event.ps1 が起動のたびに書き換える）。
+    /r/1 のようなパスは 404.html（このファイルのコピー）が受けて、そのままボードの /r/1 へ。
+    %%ROOT%% は setup-entrance.ps1 が公開先のパス（例: /inalco-image-board/）に置き換える。
+  -->
+  <style>
+    :root { color-scheme: light dark; --bg: #f5f6fa; --text: #1b1f2a; --muted: #667085; --accent: #2851c8; --card: #fff; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #11141b; --text: #e8eaf0; --muted: #98a2b3; --accent: #7c9cff; --card: #1a1f2b; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px;
+      background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif; }
+    main { width: min(440px, 100%); padding: 28px 24px; border-radius: 18px; background: var(--card); text-align: center;
+      box-shadow: 0 6px 30px rgba(0, 0, 0, .08); }
+    .mark { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 12px;
+      background: #1d3557; color: #fff; font-weight: 800; }
+    h1 { margin: 12px 0 18px; font-size: 19px; line-height: 1.4; }
+    h1 small, .fr { display: block; color: var(--muted); font-size: .85em; font-weight: 500; }
+    .spin { width: 28px; height: 28px; margin: 0 auto 10px; border: 3px solid color-mix(in srgb, var(--accent) 25%, transparent);
+      border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    a { color: var(--accent); word-break: break-all; }
+    button { margin-top: 14px; min-height: 44px; padding: 8px 18px; border: 0; border-radius: 10px;
+      background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <span class="mark" aria-hidden="true">日仏</span>
+    <h1>INALCO 交流会 画像ボード<small>Échange INALCO — tableau d’images</small></h1>
+
+    <section id="wait">
+      <div class="spin" aria-hidden="true"></div>
+      <p>ボードに移動しています…<span class="fr">Redirection vers le tableau…</span></p>
+    </section>
+
+    <section id="offline" hidden>
+      <p>ボードは今、開いていません。少し待ってから、もう一度お試しください。
+        <span class="fr">Le tableau n’est pas accessible pour le moment. Réessayez dans quelques instants.</span></p>
+      <button type="button" class="retry">もう一度 / Réessayer</button>
+    </section>
+
+    <p id="manual" hidden>
+      自動で移動しないときは / Si rien ne se passe :<br>
+      <a id="link" rel="noopener"></a>
+    </p>
+  </main>
+
+  <script>
+    const ROOT = '%%ROOT%%';
+    const $ = (id) => document.getElementById(id);
+
+    // 入口リンクのあとに付いたパス（/r/1 や /r/1/i/xxxx）を、そのままボードに引き継ぐ
+    const rest = location.pathname.startsWith(ROOT) ? '/' + location.pathname.slice(ROOT.length) : '/';
+    const path = /^\/(r\/[\w-]+(\/i\/[\w-]+)?\/?)?$/.test(rest) ? rest : '/';
+
+    function show(id) {
+      for (const s of ['wait', 'offline']) $(s).hidden = s !== id;
+    }
+
+    // ボードが動いているか確かめる。止まっていると DNS のエラーか、Cloudflare のエラーページ
+    // （ボード自身の返事ではないので読み取れない）になる
+    function reachable(url) {
+      const check = fetch(url + '/api/config', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => Boolean(j && 'ttlHours' in j), () => false);
+      const timeout = new Promise((r) => setTimeout(() => r(null), 8000));
+      return Promise.race([check, timeout]);
+    }
+
+    async function go() {
+      show('wait');
+      $('manual').hidden = true;
+      let data;
+      try {
+        const res = await fetch(ROOT + 'url.json?t=' + Date.now(), { cache: 'no-store' });
+        data = await res.json();
+      } catch {
+        return show('offline');
+      }
+      const base = String(data.url || '').replace(/\/+$/, '');
+      if (!/^https:\/\/[^\s/]+$/.test(base)) return show('offline');
+
+      const target = base + path + location.search + location.hash;
+      $('link').href = target;
+      $('link').textContent = target;
+      const ok = await reachable(base);
+      if (ok === false) return show('offline');
+      $('manual').hidden = false;
+      location.replace(target);
+    }
+
+    for (const b of document.querySelectorAll('.retry')) b.addEventListener('click', go);
+    go();
+  </script>
+</body>
+</html>
