@@ -1,165 +1,127 @@
 // INALCO 交流会 画像ボード — クライアント側
+// 表示はすべて日本語とフランス語の併記（I18N の各項目は [日本語, Français] の対）
 
-const $ = (s) => document.querySelector(s);
+const $ = (s, root = document) => root.querySelector(s);
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (text != null) e.textContent = text;
   return e;
 };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const pad2 = (n) => String(n).padStart(2, '0');
 
-// ------------------------------------------------------------ 文言（日本語 / フランス語）
+// ------------------------------------------------------------ 文言（日本語・フランス語）
 const I18N = {
-  ja: {
-    title: 'INALCO 交流会 画像ボード',
-    subtitle: '日仏オンライン交流会',
-    lead: 'ルームを選んでください',
-    room: (r) => `ルーム ${r}`,
-    count: (n) => `${n} 枚`,
-    ttlNote: (h) => `画像は ${h} 時間後に自動で消えます`,
-    dropTitle: 'ここに画像をドラッグ＆ドロップ',
-    mobilePick: '写真を選ぶ / 撮る',
-    dropHint: 'クリックで選択 ・ Ctrl+V で貼り付け',
-    dropNow: 'ドロップしてアップロード',
-    formats: 'HEIC・JPEG・PNG・GIF・WebP・AVIF・TIFF・BMP・SVG・RAW など、どの形式でもOK',
-    yourName: 'お名前（任意）',
-    pasteBtn: 'クリップボードから貼り付け',
-    uploadPw: 'アップロード用パスワード',
-    back: '← ルーム一覧へ',
-    empty: 'まだ画像はありません。最初の1枚をどうぞ！',
-    uploading: (p) => `アップロード中 ${p}%`,
-    converting: '変換中…',
-    done: '完了',
-    left: (h, m) => (h > 0 ? `残り ${h}時間${m}分` : `残り ${m}分`),
-    soon: 'まもなく削除',
-    download: '原本を保存',
-    downloadWebp: '画像を保存',
-    copy: 'リンクをコピー',
-    copied: 'リンクをコピーしました',
-    copyFail: 'コピーできませんでした',
-    del: '削除',
-    confirmDel: 'この画像を削除しますか？（元に戻せません）',
-    deleted: '削除しました',
-    notFound: 'この画像は見つかりません（期限切れか削除済み）',
-    noRoom: 'このルームはありません',
-    noClipboardImage: 'クリップボードに画像がありません',
-    authorLogin: 'オーサーとしてログイン',
-    logout: 'ログアウト',
-    authorBadge: (l) => `オーサー: ${l}`,
-    adminPwPrompt: 'オーサーのパスワード',
-    loginFail: 'ログインできませんでした',
-    by: (n) => `by ${n}`,
-    deviceTitle: 'GitHub でオーサーとしてログイン',
-    deviceStep1: '1. GitHub のコード入力ページを開きます',
-    deviceOpen: 'GitHub を開く',
-    deviceStep2: '2. このコードを入力して承認します',
-    copyCode: 'コードをコピー',
-    codeCopied: 'コードをコピーしました',
-    close: '閉じる',
-    deviceWaiting: 'GitHub での承認を待っています…',
-    deviceOk: (l) => `${l} としてログインしました`,
-    deviceExpired: 'コードの有効期限が切れました。もう一度ログインしてください',
-    deviceDenied: 'GitHub でキャンセルされました',
-    deviceForbidden: 'この GitHub アカウントはオーサーではありません',
-    deviceDisabled: 'GitHub の OAuth App で「Enable Device Flow」がオンになっていません',
-    deviceError: 'ログインに失敗しました。もう一度お試しください',
-    like: 'イイネ',
-    likeFail: 'イイネできませんでした',
-    sortNew: '新着順',
-    sortTop: 'イイネ順',
-    err: {
-      too_big: (mb) => `ファイルが大きすぎます（上限 ${mb}MB）`,
-      not_image: '画像ファイルではないようです',
-      rate: 'アップロードが多すぎます。しばらく待ってください',
-      full: 'サーバーの容量がいっぱいです。時間をおいて試してください',
-      password: 'アップロード用パスワードが違います',
-      process: '画像の変換に失敗しました',
-      upload: 'アップロードに失敗しました',
-      network: '通信エラーです',
-      forbidden: '削除できるのはアップロードした人とオーサーだけです',
-    },
-  },
-  fr: {
-    title: 'Échange INALCO — tableau d’images',
-    subtitle: 'Échange en ligne franco-japonais',
-    lead: 'Choisissez votre salle',
-    room: (r) => `Salle ${r}`,
-    count: (n) => `${n} image${n > 1 ? 's' : ''}`,
-    ttlNote: (h) => `Les images sont supprimées automatiquement après ${h} h`,
-    dropTitle: 'Glissez-déposez vos images ici',
-    mobilePick: 'Choisir / prendre une photo',
-    dropHint: 'Cliquez pour choisir · Ctrl+V pour coller',
-    dropNow: 'Déposez pour envoyer',
-    formats: 'HEIC, JPEG, PNG, GIF, WebP, AVIF, TIFF, BMP, SVG, RAW… tous les formats sont acceptés',
-    yourName: 'Votre nom (facultatif)',
-    pasteBtn: 'Coller depuis le presse-papiers',
-    uploadPw: 'Mot de passe d’envoi',
-    back: '← Toutes les salles',
-    empty: 'Aucune image pour l’instant. Partagez la première !',
-    uploading: (p) => `Envoi ${p} %`,
-    converting: 'Conversion…',
-    done: 'Terminé',
-    left: (h, m) => (h > 0 ? `encore ${h} h ${String(m).padStart(2, '0')}` : `encore ${m} min`),
-    soon: 'bientôt supprimée',
-    download: 'Télécharger l’original',
-    downloadWebp: 'Télécharger',
-    copy: 'Copier le lien',
-    copied: 'Lien copié',
-    copyFail: 'Impossible de copier',
-    del: 'Supprimer',
-    confirmDel: 'Supprimer cette image ? (irréversible)',
-    deleted: 'Image supprimée',
-    notFound: 'Image introuvable (expirée ou supprimée)',
-    noRoom: 'Cette salle n’existe pas',
-    noClipboardImage: 'Aucune image dans le presse-papiers',
-    authorLogin: 'Connexion auteur',
-    logout: 'Déconnexion',
-    authorBadge: (l) => `Auteur : ${l}`,
-    adminPwPrompt: 'Mot de passe de l’auteur',
-    loginFail: 'Échec de la connexion',
-    by: (n) => `par ${n}`,
-    deviceTitle: 'Connexion auteur avec GitHub',
-    deviceStep1: '1. Ouvrez la page de saisie du code sur GitHub',
-    deviceOpen: 'Ouvrir GitHub',
-    deviceStep2: '2. Saisissez ce code et autorisez l’accès',
-    copyCode: 'Copier le code',
-    codeCopied: 'Code copié',
-    close: 'Fermer',
-    deviceWaiting: 'En attente de l’autorisation sur GitHub…',
-    deviceOk: (l) => `Connecté en tant que ${l}`,
-    deviceExpired: 'Le code a expiré. Veuillez recommencer',
-    deviceDenied: 'Annulé sur GitHub',
-    deviceForbidden: 'Ce compte GitHub n’est pas l’auteur',
-    deviceDisabled: 'Le « Device Flow » n’est pas activé dans l’OAuth App GitHub',
-    deviceError: 'Échec de la connexion. Veuillez réessayer',
-    like: 'J’aime',
-    likeFail: 'Impossible d’enregistrer le « j’aime »',
-    sortNew: 'Récentes',
-    sortTop: 'Les plus aimées',
-    err: {
-      too_big: (mb) => `Fichier trop volumineux (max ${mb} Mo)`,
-      not_image: 'Ce fichier ne semble pas être une image',
-      rate: 'Trop d’envois, patientez un peu',
-      full: 'Le serveur est plein, réessayez plus tard',
-      password: 'Mot de passe d’envoi incorrect',
-      process: 'Échec de la conversion de l’image',
-      upload: 'Échec de l’envoi',
-      network: 'Erreur réseau',
-      forbidden: 'Seuls l’auteur de l’envoi et l’administrateur peuvent supprimer',
-    },
+  lead: ['ルームを選んでください', 'Choisissez votre salle'],
+  room: (r) => [`ルーム ${r}`, `Salle ${r}`],
+  count: (n) => [`${n} 枚`, `${n} image${n > 1 ? 's' : ''}`],
+  ttlNote: (h) => [`画像は ${h} 時間後に自動で消えます`, `Les images disparaissent automatiquement après ${h} h`],
+  dropTitle: ['ここに画像をドラッグ＆ドロップ', 'Glissez-déposez vos images ici'],
+  mobilePick: ['写真を選ぶ・撮る', 'Choisir ou prendre une photo'],
+  dropHint: ['クリックで選択・Ctrl+V で貼り付け', 'Cliquez pour choisir · Ctrl+V pour coller'],
+  dropNow: ['ドロップしてアップロード', 'Déposez pour envoyer'],
+  formats: ['HEIC・JPEG・PNG・GIF・WebP・RAW など、どの形式でもOK', 'Tous les formats : HEIC, JPEG, PNG, GIF, WebP, RAW…'],
+  pasteBtn: ['クリップボードから貼り付け', 'Coller depuis le presse-papiers'],
+  uploadPw: ['アップロード用パスワード', 'Mot de passe d’envoi'],
+  back: ['ルーム一覧へ', 'Toutes les salles'],
+  empty: ['まだ画像はありません。最初の1枚をどうぞ！', 'Aucune image pour l’instant. Partagez la première !'],
+  sortNew: ['新着順', 'Récentes'],
+  sortTop: ['イイネ順', 'Les plus aimées'],
+  tagFilter: (tag) => [`タグ「${tag}」の画像`, `Images avec le tag « ${tag} »`],
+  clearFilter: ['すべて表示', 'Tout afficher'],
+  uploading: (p) => [`アップロード中 ${p}%`, `Envoi ${p} %`],
+  converting: ['変換中…', 'Conversion…'],
+  done: ['完了', 'Terminé'],
+  leftTitle: (h, m) => [`残り ${h}時間${m}分`, `encore ${h} h ${pad2(m)}`],
+  soon: ['まもなく削除', 'bientôt supprimée'],
+  anonymous: ['名無し', 'Anonyme'],
+  download: ['原本を保存', 'Télécharger l’original'],
+  downloadWebp: ['画像を保存', 'Télécharger l’image'],
+  copy: ['リンクをコピー', 'Copier le lien'],
+  copied: ['リンクをコピーしました', 'Lien copié'],
+  copyFail: ['コピーできませんでした', 'Impossible de copier'],
+  del: ['削除', 'Supprimer'],
+  edit: ['編集', 'Modifier'],
+  confirmDel: ['この画像を削除しますか？（元に戻せません）', 'Supprimer cette image ? (irréversible)'],
+  deleted: ['削除しました', 'Image supprimée'],
+  notFound: ['この画像は見つかりません（期限切れか削除済み）', 'Image introuvable (expirée ou supprimée)'],
+  noRoom: ['このルームはありません', 'Cette salle n’existe pas'],
+  noClipboardImage: ['クリップボードに画像がありません', 'Aucune image dans le presse-papiers'],
+  authorLogin: ['オーサーとしてログイン', 'Connexion auteur'],
+  logout: ['ログアウト', 'Déconnexion'],
+  authorBadge: (l) => [`オーサー: ${l}`, `Auteur : ${l}`],
+  adminPwPrompt: ['オーサーのパスワード', 'Mot de passe de l’auteur'],
+  loginFail: ['ログインできませんでした', 'Échec de la connexion'],
+  deviceTitle: ['GitHub でオーサーとしてログイン', 'Connexion auteur avec GitHub'],
+  deviceStep1: ['1. GitHub のコード入力ページを開きます', '1. Ouvrez la page de saisie du code sur GitHub'],
+  deviceOpen: ['GitHub を開く', 'Ouvrir GitHub'],
+  deviceStep2: ['2. このコードを入力して承認します', '2. Saisissez ce code et autorisez l’accès'],
+  copyCode: ['コードをコピー', 'Copier le code'],
+  codeCopied: ['コードをコピーしました', 'Code copié'],
+  close: ['閉じる', 'Fermer'],
+  deviceWaiting: ['GitHub での承認を待っています…', 'En attente de l’autorisation sur GitHub…'],
+  deviceOk: (l) => [`${l} としてログインしました`, `Connecté en tant que ${l}`],
+  deviceExpired: ['コードの有効期限が切れました。もう一度ログインしてください', 'Le code a expiré. Veuillez recommencer'],
+  deviceDenied: ['GitHub でキャンセルされました', 'Annulé sur GitHub'],
+  deviceForbidden: ['この GitHub アカウントはオーサーではありません', 'Ce compte GitHub n’est pas l’auteur'],
+  deviceDisabled: ['GitHub の OAuth App で「Enable Device Flow」がオンになっていません', 'Le « Device Flow » n’est pas activé dans l’OAuth App GitHub'],
+  deviceError: ['ログインに失敗しました。もう一度お試しください', 'Échec de la connexion. Veuillez réessayer'],
+  like: ['イイネ', 'J’aime'],
+  likeFail: ['イイネできませんでした', 'Impossible d’enregistrer le « j’aime »'],
+  confirmTitle: ['これでいいですか？', 'Est-ce que c’est bon ?'],
+  confirmCount: (n) => [`${n} 枚の画像をアップロードします`, `${n} image${n > 1 ? 's' : ''} à envoyer`],
+  editTitle: ['画像の情報を編集', 'Modifier les informations'],
+  yourName: ['お名前', 'Votre nom'],
+  whyChill: ['なぜチル？', 'Pourquoi c’est « chill » ?'],
+  whyChillPh: ['この画像のどこが「チル」なのか、ひとこと', 'En quelques mots : qu’est-ce qui est « chill » ici ?'],
+  optional: ['任意', 'facultatif'],
+  tags: ['タグ', 'Tags'],
+  tagsHint: ['# かカンマで区切る・8個まで', 'séparés par # ou virgules, 8 max'],
+  yesUpload: ['はい、アップロード', 'Oui, envoyer'],
+  cancel: ['やめる', 'Annuler'],
+  save: ['保存', 'Enregistrer'],
+  saved: ['保存しました', 'Enregistré'],
+  saveFail: ['保存できませんでした', 'Échec de l’enregistrement'],
+  removeFile: ['外す', 'Retirer'],
+  comments: ['コメント', 'Commentaires'],
+  noComments: ['まだコメントはありません', 'Pas encore de commentaire'],
+  commentPh: ['コメントを書く…', 'Écrire un commentaire…'],
+  namePh: ['お名前（任意）', 'Nom (facultatif)'],
+  send: ['送信', 'Envoyer'],
+  commentFail: ['コメントを送れませんでした', 'Impossible d’envoyer le commentaire'],
+  confirmDelComment: ['このコメントを削除しますか？', 'Supprimer ce commentaire ?'],
+  err: {
+    too_big: (mb) => [`ファイルが大きすぎます（上限 ${mb}MB）`, `Fichier trop volumineux (max ${mb} Mo)`],
+    not_image: ['画像ファイルではないようです', 'Ce fichier ne semble pas être une image'],
+    rate: ['操作が多すぎます。しばらく待ってください', 'Trop de requêtes, patientez un peu'],
+    full: ['サーバーの容量がいっぱいです。時間をおいて試してください', 'Le serveur est plein, réessayez plus tard'],
+    password: ['アップロード用パスワードが違います', 'Mot de passe d’envoi incorrect'],
+    process: ['画像の変換に失敗しました', 'Échec de la conversion de l’image'],
+    upload: ['アップロードに失敗しました', 'Échec de l’envoi'],
+    network: ['通信エラーです', 'Erreur réseau'],
+    forbidden: ['これができるのはアップロードした人とオーサーだけです', 'Réservé à la personne qui a envoyé l’image et à l’auteur'],
   },
 };
 
-let lang = localStorage.getItem('inalco.lang');
-if (!I18N[lang]) lang = (navigator.language || '').toLowerCase().startsWith('fr') ? 'fr' : 'ja';
-const t = (k, ...a) => {
-  const v = I18N[lang][k];
+const pair = (key, ...a) => {
+  const v = I18N[key];
   return typeof v === 'function' ? v(...a) : v;
 };
-const errText = (code) => {
-  const v = I18N[lang].err[code] || I18N[lang].err.upload;
+// 文字だけで出す場所（お知らせ・ツールチップ・確認ダイアログ）用
+const t = (key, ...a) => pair(key, ...a).join(' / ');
+// 画面に出す場所用: <span class="ja">…</span><span class="fr">…</span>
+function bi(node, key, ...a) {
+  const [ja, fr] = pair(key, ...a);
+  node.classList.add('bi');
+  node.replaceChildren(el('span', 'ja', ja), el('span', 'fr', fr));
+  return node;
+}
+const errPair = (code) => {
+  const v = I18N.err[code] || I18N.err.upload;
   return typeof v === 'function' ? v(state.config?.maxFileMb) : v;
 };
+const errText = (code) => errPair(code).join(' / ');
 
 // ------------------------------------------------------------ 状態
 const state = {
@@ -168,11 +130,24 @@ const state = {
   room: null,
   images: [],
   offset: 0, // サーバー時刻 - 端末時刻
-  viewer: -1,
-  keys: loadKeys(),
+  viewerId: null,
+  keys: loadStore('inalco.keys'), // 自分がアップロードした画像の削除・編集キー
+  ckeys: loadStore('inalco.ckeys'), // 自分が書いたコメントの削除キー
   voter: loadVoter(),
   sort: localStorage.getItem('inalco.sort') === 'top' ? 'top' : 'new',
+  tag: null, // タグでの絞り込み
 };
+
+function loadStore(name) {
+  try {
+    const obj = JSON.parse(localStorage.getItem(name) || '{}');
+    for (const [k, v] of Object.entries(obj)) if (!v || v.exp < Date.now()) delete obj[k];
+    return obj;
+  } catch {
+    return {};
+  }
+}
+const saveStore = (name, obj) => localStorage.setItem(name, JSON.stringify(obj));
 
 // イイネ用の投票者ID（この端末のブラウザに保存。1人1票の判定に使う）
 function loadVoter() {
@@ -185,25 +160,12 @@ function loadVoter() {
   return v;
 }
 
-function loadKeys() {
-  try {
-    const keys = JSON.parse(localStorage.getItem('inalco.keys') || '{}');
-    for (const [id, v] of Object.entries(keys)) if (!v || v.exp < Date.now()) delete keys[id];
-    return keys;
-  } catch {
-    return {};
-  }
-}
-const saveKeys = () => localStorage.setItem('inalco.keys', JSON.stringify(state.keys));
+const myName = () => localStorage.getItem('inalco.author') || '';
+const setMyName = (n) => localStorage.setItem('inalco.author', n.trim());
 const serverNow = () => Date.now() + state.offset;
-const canDelete = (m) => state.me.admin || Boolean(state.keys[m.id]);
-
-function remaining(m) {
-  const ms = m.expiresAt - serverNow();
-  if (ms <= 60_000) return t('soon');
-  const total = Math.floor(ms / 60_000);
-  return t('left', Math.floor(total / 60), total % 60);
-}
+const canEdit = (m) => state.me.admin || Boolean(state.keys[m.id]);
+const byId = (id) => state.images.find((m) => m.id === id);
+const authorLabel = (name) => name || t('anonymous');
 
 function fmtSize(b) {
   if (b < 1024) return `${b} B`;
@@ -211,13 +173,28 @@ function fmtSize(b) {
   return `${(b / 1024 / 1024).toFixed(1)} MB`;
 }
 
+// 残り時間は ⏳ 23:59 の形（どちらの言語でも読める）。詳しい文はツールチップに
+function remaining(m) {
+  const ms = m.expiresAt - serverNow();
+  if (ms <= 60_000) return { short: '⏳ 0:00', long: t('soon') };
+  const total = Math.floor(ms / 60_000);
+  const h = Math.floor(total / 60);
+  const min = total % 60;
+  return { short: `⏳ ${h}:${pad2(min)}`, long: t('leftTitle', h, min) };
+}
+
+const fmtTime = (ts) => {
+  const d = new Date(ts);
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+};
+
 let toastTimer;
 function toast(msg) {
   const box = $('#toast');
   box.textContent = msg;
   box.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => box.classList.remove('show'), 2800);
+  toastTimer = setTimeout(() => box.classList.remove('show'), 3200);
 }
 
 async function api(url, opts) {
@@ -234,34 +211,50 @@ async function api(url, opts) {
   return { ok: res.ok, status: res.status, data };
 }
 
-// ------------------------------------------------------------ 画面の文言
-function applyLang() {
-  document.documentElement.lang = lang;
-  document.title = t('title');
-  for (const n of document.querySelectorAll('[data-i18n]')) n.textContent = t(n.dataset.i18n);
-  for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
-  if (state.config) {
-    $('#ttlNote').textContent = t('ttlNote', state.config.ttlHours);
-    $('#lobbyNote').textContent = t('ttlNote', state.config.ttlHours);
+// タグの区切り方（サーバーと同じ）:「#」かカンマがあればそれで、なければ空白で
+function parseTags(s) {
+  const parts = /[#＃,、，]/.test(s) ? s.split(/[#＃,、，\n]+/) : s.split(/\s+/);
+  const out = [];
+  for (const p of parts) {
+    const tag = p.replace(/\s+/g, ' ').trim().slice(0, 24);
+    if (tag && !out.some((o) => o.toLowerCase() === tag.toLowerCase())) out.push(tag);
+    if (out.length >= 8) break;
   }
-  if (state.room) {
-    $('#roomTitle').textContent = t('room', state.room);
-    document.title = `${t('room', state.room)} — ${t('title')}`;
-  }
-  renderAuthor();
-  paintSort();
-  $('#vLike').title = t('like');
-  if (!$('#lobby').hidden) renderLobby();
-  if (!$('#board').hidden) renderGrid();
-  if (state.viewer >= 0) showViewer(state.viewer);
+  return out;
 }
 
-for (const b of document.querySelectorAll('[data-lang]')) {
-  b.addEventListener('click', () => {
-    lang = b.dataset.lang;
-    localStorage.setItem('inalco.lang', lang);
-    applyLang();
-  });
+function tagChip(tag, onClick) {
+  const c = el(onClick ? 'button' : 'span', 'chip', `#${tag}`);
+  if (onClick) {
+    c.type = 'button';
+    c.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onClick(tag);
+    });
+  }
+  return c;
+}
+
+// ------------------------------------------------------------ 画面の文言
+function applyTexts() {
+  for (const n of document.querySelectorAll('[data-i18n]')) bi(n, n.dataset.i18n);
+  if (state.config) {
+    bi($('#ttlNote'), 'ttlNote', state.config.ttlHours);
+    bi($('#lobbyNote'), 'ttlNote', state.config.ttlHours);
+  }
+  if (state.room) {
+    bi($('#roomTitle'), 'room', state.room);
+    document.title = `${t('room', state.room)} — INALCO`;
+  }
+  $('#fCaption').placeholder = pair('whyChillPh').join('\n');
+  $('#fTags').placeholder = '#夕日 #音楽 #café';
+  $('#cText').placeholder = t('commentPh');
+  $('#cName').placeholder = t('namePh');
+  $('#vLike').title = t('like');
+  $('#vCopy').title = t('copy');
+  $('#vDelete').title = t('del');
+  renderAuthor();
+  paintSort();
 }
 
 // ------------------------------------------------------------ オーサー
@@ -269,28 +262,40 @@ function renderAuthor() {
   const c = state.config;
   const me = state.me;
   $('#authorBadge').hidden = !me.admin;
-  $('#authorBadge').textContent = me.admin ? t('authorBadge', me.login) : '';
+  if (me.admin) bi($('#authorBadge'), 'authorBadge', me.login);
   $('#logoutBtn').hidden = !me.admin;
   $('#loginBtn').hidden = me.admin || !c || (!c.githubLogin && !c.passwordLogin);
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function loadMe() {
+  const r = await api('/api/me');
+  state.me = r.ok ? r.data : { admin: false };
+}
+
+async function afterLoginChange() {
+  await loadMe();
+  renderAuthor();
+  if (state.room) {
+    renderGrid();
+    if (state.viewerId) showViewer(state.viewerId);
+  }
+}
 
 // GitHub デバイスフロー: コードを表示し、GitHub で承認されるまで待つ
 let deviceRun = 0;
 async function deviceLogin() {
   const dlg = $('#loginDlg');
   const run = ++deviceRun;
-  const status = (msg) => ($('#dlgStatus').textContent = msg);
+  const status = (key, ...a) => (key ? bi($('#dlgStatus'), key, ...a) : $('#dlgStatus').replaceChildren());
   $('#dlgCode').textContent = '…';
-  status('');
+  status(null);
   dlg.showModal();
   const r = await api('/auth/device/start', { method: 'POST' });
   if (run !== deviceRun) return;
-  if (!r.ok) return status(r.data?.error === 'device_flow_disabled' ? t('deviceDisabled') : t('deviceError'));
+  if (!r.ok) return status(r.data?.error === 'device_flow_disabled' ? 'deviceDisabled' : 'deviceError');
   $('#dlgCode').textContent = r.data.userCode;
   $('#dlgOpen').href = r.data.verificationUri || 'https://github.com/login/device';
-  status(t('deviceWaiting'));
+  status('deviceWaiting');
   let interval = r.data.interval || 5;
   while (run === deviceRun && dlg.open) {
     await sleep(interval * 1000 + 300);
@@ -306,13 +311,12 @@ async function deviceLogin() {
       continue;
     }
     if (s === 'ok') {
-      status(t('deviceOk', p.data.login));
-      await loadMe();
-      applyLang();
+      status('deviceOk', p.data.login);
+      await afterLoginChange();
       setTimeout(() => dlg.open && dlg.close(), 1500);
       return;
     }
-    return status(t({ expired: 'deviceExpired', denied: 'deviceDenied', forbidden: 'deviceForbidden' }[s] || 'deviceError'));
+    return status({ expired: 'deviceExpired', denied: 'deviceDenied', forbidden: 'deviceForbidden' }[s] || 'deviceError');
   }
 }
 $('#loginDlg').addEventListener('close', () => deviceRun++);
@@ -338,20 +342,13 @@ $('#loginBtn').addEventListener('click', async () => {
     body: JSON.stringify({ password }),
   });
   if (!r.ok) return toast(t('loginFail'));
-  await loadMe();
-  applyLang();
+  await afterLoginChange();
 });
 
 $('#logoutBtn').addEventListener('click', async () => {
   await api('/auth/logout', { method: 'POST' });
-  await loadMe();
-  applyLang();
+  await afterLoginChange();
 });
-
-async function loadMe() {
-  const r = await api('/api/me');
-  state.me = r.ok ? r.data : { admin: false };
-}
 
 // ------------------------------------------------------------ 入口（ルーム選択）
 let lobbyCounts = {};
@@ -362,12 +359,11 @@ async function loadLobby() {
 }
 
 function renderLobby() {
-  const nav = $('#rooms');
-  nav.replaceChildren(
+  $('#rooms').replaceChildren(
     ...state.config.rooms.map((id, i) => {
       const a = el('a', `room-card c${i % 6}`);
       a.href = `/r/${encodeURIComponent(id)}`;
-      a.append(el('span', 'room-num', id), el('span', 'room-name', t('room', id)), el('span', 'room-count', t('count', lobbyCounts[id] ?? 0)));
+      a.append(el('span', 'room-num', id), bi(el('span', 'room-name bi-block'), 'room', id), bi(el('span', 'room-count'), 'count', lobbyCounts[id] ?? 0));
       return a;
     }),
   );
@@ -400,61 +396,93 @@ async function fetchImages() {
   state.offset = r.data.now - Date.now();
   const fresh = r.data.images;
 
-  // 画像の顔ぶれが同じなら、作り直さずにイイネ数だけ書き換える（画面がちらつかない）
-  const byId = new Map(state.images.map((m) => [m.id, m]));
-  if (rendered && fresh.length === state.images.length && fresh.every((m) => byId.has(m.id))) {
+  // 画像の顔ぶれが同じなら、変わったカードだけ書き換える（画面がちらつかない）
+  const cur = new Map(state.images.map((m) => [m.id, m]));
+  if (rendered && fresh.length === state.images.length && fresh.every((m) => cur.has(m.id))) {
+    let needGrid = false;
     for (const m of fresh) {
+      const old = cur.get(m.id);
+      if (m.updatedAt !== old.updatedAt) {
+        Object.assign(old, m, pendingLikes.get(m.id) || {});
+        if (state.tag) needGrid = true;
+        else replaceCard(old);
+        if (state.viewerId === m.id) renderPanel(old);
+        continue;
+      }
       if (pendingLikes.has(m.id)) continue;
-      const cur = byId.get(m.id);
-      if (cur.liked !== m.liked) {
-        cur.liked = m.liked;
+      if (old.liked !== m.liked) {
+        old.liked = m.liked;
         refreshLikes(m.id);
       }
-      if (cur.likes !== m.likes) onRemoteLike({ id: m.id, likes: m.likes });
+      if (old.likes !== m.likes) onRemoteLike({ id: m.id, likes: m.likes });
     }
+    if (needGrid) renderGrid();
     return;
   }
 
-  const openId = state.viewer >= 0 ? state.images[state.viewer]?.id : null;
   state.images = fresh;
   rendered = true;
   // 自分のイイネを送信中の画像は、画面上の状態を保つ
   for (const m of state.images) if (pendingLikes.has(m.id)) Object.assign(m, pendingLikes.get(m.id));
   sortImages();
   renderGrid();
-  if (openId) {
-    const i = state.images.findIndex((m) => m.id === openId);
-    if (i >= 0) showViewer(i);
+  if (state.viewerId) {
+    if (byId(state.viewerId)) showViewer(state.viewerId);
     else closeViewer();
   }
 }
 
-function card(m, i) {
+const hasTag = (m, tag) => (m.tags || []).some((x) => x.toLowerCase() === tag.toLowerCase());
+const visibleImages = () => (state.tag ? state.images.filter((m) => hasTag(m, state.tag)) : state.images);
+
+function card(m) {
   const li = el('li', 'card');
+  li.dataset.id = m.id;
   const b = el('button', 'thumb');
   b.type = 'button';
   b.title = m.name;
-  b.addEventListener('click', () => openViewer(i));
+  b.addEventListener('click', () => openViewer(m.id));
   if (m.hasPreview) {
     const img = el('img');
     img.loading = 'lazy';
     img.decoding = 'async';
-    img.alt = m.name;
+    img.alt = m.caption || m.name;
     img.src = `/f/${m.id}/thumb`;
     b.append(img);
   } else {
     b.append(el('div', 'ph', (m.ext || '?').toUpperCase()));
   }
   if (m.animated) b.append(el('span', 'tag', 'GIF'));
+  li.append(b);
+
+  const body = el('div', 'card-body');
+  if (m.caption) body.append(el('p', 'caption', m.caption));
+  if (m.tags?.length) {
+    const chips = el('div', 'chips');
+    for (const tag of m.tags.slice(0, 4)) chips.append(tagChip(tag, setTagFilter));
+    if (m.tags.length > 4) chips.append(el('span', 'chip more', `+${m.tags.length - 4}`));
+    body.append(chips);
+  }
   const info = el('div', 'info');
-  const text = el('div', 'meta');
-  text.append(el('span', 'who', m.author ? t('by', m.author) : m.name));
-  const left = el('span', 'left', remaining(m));
-  left.dataset.id = m.id;
-  text.append(left);
-  info.append(text, likeButton(m));
-  li.append(b, info);
-  if (canDelete(m)) {
+  const meta = el('div', 'meta');
+  meta.append(el('span', 'who', authorLabel(m.author)));
+  const left = el('span', 'left');
+  left.dataset.leftId = m.id;
+  const rem = remaining(m);
+  left.textContent = rem.short;
+  left.title = rem.long;
+  meta.append(left);
+  info.append(meta);
+  const cc = el('button', 'ccount');
+  cc.type = 'button';
+  cc.title = t('comments');
+  cc.append(commentIcon(), el('span', null, String(m.comments?.length || 0)));
+  cc.addEventListener('click', () => openViewer(m.id, true, true));
+  info.append(cc, likeButton(m));
+  body.append(info);
+  li.append(body);
+
+  if (canEdit(m)) {
     const del = el('button', 'card-del', '✕');
     del.type = 'button';
     del.title = t('del');
@@ -465,10 +493,70 @@ function card(m, i) {
   return li;
 }
 
+function commentIcon() {
+  const s = document.createElementNS(SVG_NS, 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('aria-hidden', 'true');
+  s.setAttribute('class', 'cc-icon');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', 'M4 5h16v11H8l-4 4z');
+  s.append(p);
+  return s;
+}
+
+function replaceCard(m) {
+  const old = document.querySelector(`.card[data-id="${m.id}"]`);
+  if (old) old.replaceWith(card(m));
+}
+
 function renderGrid() {
-  $('#grid').replaceChildren(...state.images.map(card));
-  $('#empty').hidden = state.images.length > 0;
-  $('#count').textContent = t('count', state.images.length);
+  const list = visibleImages();
+  $('#grid').replaceChildren(...list.map(card));
+  $('#empty').hidden = list.length > 0;
+  bi($('#count'), 'count', state.images.length);
+  $('#filterBar').hidden = !state.tag;
+  if (state.tag) bi($('#filterText'), 'tagFilter', state.tag);
+}
+
+function setTagFilter(tag) {
+  state.tag = tag;
+  if (state.viewerId) closeViewer();
+  renderGrid();
+  $('#filterBar').scrollIntoView({ block: 'nearest' });
+}
+$('#filterClear').addEventListener('click', () => {
+  state.tag = null;
+  renderGrid();
+});
+
+function tick() {
+  if (state.images.some((m) => m.expiresAt <= serverNow())) {
+    state.images = state.images.filter((m) => m.expiresAt > serverNow());
+    renderGrid();
+  }
+  for (const s of document.querySelectorAll('[data-left-id]')) {
+    const m = byId(s.dataset.leftId);
+    if (!m) continue;
+    const rem = remaining(m);
+    s.textContent = rem.short;
+    s.title = rem.long;
+  }
+}
+
+async function deleteImage(m) {
+  if (!confirm(pair('confirmDel').join('\n'))) return;
+  const headers = {};
+  if (state.keys[m.id]) headers['X-Delete-Key'] = state.keys[m.id].key;
+  const r = await api(`/api/images/${m.id}`, { method: 'DELETE', headers });
+  if (r.ok || r.status === 404) {
+    delete state.keys[m.id];
+    saveStore('inalco.keys', state.keys);
+    if (state.viewerId === m.id) closeViewer();
+    toast(t('deleted'));
+    await loadImages();
+  } else {
+    toast(errText(r.data?.error));
+  }
 }
 
 // ------------------------------------------------------------ 並べ替え（新着順 / イイネ順）
@@ -531,7 +619,7 @@ function paintLike(b, m) {
 }
 
 function refreshLikes(id) {
-  const m = state.images.find((x) => x.id === id);
+  const m = byId(id);
   if (!m) return;
   for (const b of document.querySelectorAll(`[data-like-id="${id}"]`)) paintLike(b, m);
 }
@@ -588,7 +676,7 @@ function bigHeart(x, y) {
 
 // force: true ならイイネするだけ（取り消さない）
 async function toggleLike(id, origin, { force = false } = {}) {
-  const m = state.images.find((x) => x.id === id);
+  const m = byId(id);
   if (!m || pendingLikes.has(id)) return;
   const want = force ? true : !m.liked;
   if (want && origin) burstHearts(origin);
@@ -602,26 +690,22 @@ async function toggleLike(id, origin, { force = false } = {}) {
   if (want) popLike(id);
 
   let result = prev;
-  try {
-    const r = await api(`/api/images/${id}/like`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Voter': state.voter },
-      body: JSON.stringify({ like: want }),
-    });
-    if (r.ok) result = { liked: r.data.liked, likes: r.data.likes };
-    else if (r.status !== 404) toast(t('likeFail'));
-  } catch {
-    toast(t('likeFail'));
-  }
+  const r = await api(`/api/images/${id}/like`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Voter': state.voter },
+    body: JSON.stringify({ like: want }),
+  });
+  if (r.ok) result = { liked: r.data.liked, likes: r.data.likes };
+  else if (r.status !== 404) toast(t('likeFail'));
   pendingLikes.delete(id);
-  const cur = state.images.find((x) => x.id === id);
-  if (cur) Object.assign(cur, result);
+  const now = byId(id);
+  if (now) Object.assign(now, result);
   refreshLikes(id);
 }
 
-// 他の人のイイネ（リアルタイム通知）
+// 他の人のイイネ
 function onRemoteLike({ id, likes }) {
-  const m = state.images.find((x) => x.id === id);
+  const m = byId(id);
   if (!m || pendingLikes.has(id) || m.likes === likes) return;
   const more = likes > m.likes;
   m.likes = likes;
@@ -634,31 +718,141 @@ function onRemoteLike({ id, likes }) {
   }
 }
 
-function tick() {
-  if (state.images.some((m) => m.expiresAt <= serverNow())) {
-    state.images = state.images.filter((m) => m.expiresAt > serverNow());
-    renderGrid();
+// ------------------------------------------------------------ 「これでいいですか？」と情報の編集
+const infoDlg = $('#infoDlg');
+let info = { mode: null, files: [], urls: [], id: null };
+
+function renderTagChips() {
+  const tags = parseTags($('#fTags').value);
+  $('#fTagChips').replaceChildren(...tags.map((tag) => tagChip(tag)));
+}
+$('#fTags').addEventListener('input', renderTagChips);
+
+function renderPreviews() {
+  for (const u of info.urls) URL.revokeObjectURL(u);
+  info.urls = [];
+  const ul = $('#previews');
+  if (info.mode === 'edit') {
+    const m = byId(info.id);
+    const li = el('li', 'pv');
+    if (m?.hasPreview) {
+      const img = el('img');
+      img.src = `/f/${m.id}/thumb`;
+      img.alt = '';
+      li.append(img);
+    } else li.append(el('div', 'ph', (m?.ext || '?').toUpperCase()));
+    ul.replaceChildren(li);
+    return;
   }
-  const byId = new Map(state.images.map((m) => [m.id, m]));
-  for (const s of document.querySelectorAll('.left[data-id]')) {
-    const m = byId.get(s.dataset.id);
-    if (m) s.textContent = remaining(m);
-  }
+  bi($('#infoCount'), 'confirmCount', info.files.length);
+  ul.replaceChildren(
+    ...info.files.map((f, i) => {
+      const li = el('li', 'pv');
+      const ext = (f.name.split('.').pop() || '?').toUpperCase();
+      if (!f.type || f.type.startsWith('image/')) {
+        const img = el('img');
+        const url = URL.createObjectURL(f);
+        info.urls.push(url);
+        img.src = url;
+        img.alt = f.name;
+        // ブラウザが表示できない形式（HEIC・RAW など）は拡張子で表示（アップロード後はサーバーで変換される）
+        img.addEventListener('error', () => img.replaceWith(el('div', 'ph', ext)));
+        li.append(img);
+      } else li.append(el('div', 'ph', ext));
+      const cap = el('span', 'pv-name', f.name);
+      cap.title = `${f.name} (${fmtSize(f.size)})`;
+      li.append(cap);
+      const x = el('button', 'pv-x', '✕');
+      x.type = 'button';
+      x.title = t('removeFile');
+      x.addEventListener('click', () => {
+        info.files.splice(i, 1);
+        if (!info.files.length) infoDlg.close();
+        else renderPreviews();
+      });
+      li.append(x);
+      return li;
+    }),
+  );
 }
 
-async function deleteImage(m) {
-  if (!confirm(t('confirmDel'))) return;
-  const headers = {};
-  if (state.keys[m.id]) headers['X-Delete-Key'] = state.keys[m.id].key;
-  const r = await api(`/api/images/${m.id}`, { method: 'DELETE', headers });
-  if (r.ok || r.status === 404) {
-    delete state.keys[m.id];
-    saveKeys();
-    toast(t('deleted'));
-    await loadImages();
-  } else {
-    toast(errText(r.data?.error));
+function openUploadDialog(files) {
+  if (infoDlg.open) {
+    if (info.mode === 'upload') {
+      info.files.push(...files); // 確認中に追加で貼り付け・ドロップされた分
+      renderPreviews();
+    }
+    return;
   }
+  info = { mode: 'upload', files: [...files], urls: [], id: null };
+  bi($('#infoTitle'), 'confirmTitle');
+  bi($('#infoOk'), 'yesUpload');
+  $('#infoCount').hidden = false;
+  $('#fName').value = myName();
+  $('#fCaption').value = '';
+  $('#fTags').value = '';
+  renderTagChips();
+  renderPreviews();
+  infoDlg.showModal();
+}
+
+function openEditDialog(m) {
+  if (infoDlg.open) return;
+  info = { mode: 'edit', files: [], urls: [], id: m.id };
+  bi($('#infoTitle'), 'editTitle');
+  bi($('#infoOk'), 'save');
+  $('#infoCount').hidden = true;
+  $('#fName').value = m.author || '';
+  $('#fCaption').value = m.caption || '';
+  $('#fTags').value = (m.tags || []).map((x) => `#${x}`).join(' ');
+  renderTagChips();
+  renderPreviews();
+  infoDlg.showModal();
+}
+
+infoDlg.addEventListener('close', () => {
+  for (const u of info.urls) URL.revokeObjectURL(u);
+  info = { mode: null, files: [], urls: [], id: null };
+  $('#previews').replaceChildren();
+});
+$('#infoCancel').addEventListener('click', () => infoDlg.close());
+
+$('#infoForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const fields = {
+    author: $('#fName').value.trim(),
+    caption: $('#fCaption').value.trim(),
+    tags: parseTags($('#fTags').value),
+  };
+  setMyName(fields.author);
+  if (info.mode === 'upload') {
+    const files = info.files;
+    infoDlg.close();
+    enqueue(files, fields);
+    return;
+  }
+  if (info.mode === 'edit') {
+    const id = info.id;
+    const headers = { 'Content-Type': 'application/json' };
+    if (state.keys[id]) headers['X-Delete-Key'] = state.keys[id].key;
+    $('#infoOk').disabled = true;
+    const r = await api(`/api/images/${id}`, { method: 'PATCH', headers, body: JSON.stringify(fields) });
+    $('#infoOk').disabled = false;
+    if (!r.ok) return toast(r.status === 403 ? errText('forbidden') : t('saveFail'));
+    applyServerImage(r.data.image);
+    infoDlg.close();
+    toast(t('saved'));
+  }
+});
+
+// サーバーから返った最新の画像情報を画面に反映
+function applyServerImage(img) {
+  const m = byId(img.id);
+  if (!m) return;
+  Object.assign(m, img, pendingLikes.get(img.id) || {});
+  if (state.tag) renderGrid();
+  else replaceCard(m);
+  if (state.viewerId === m.id) renderPanel(m);
 }
 
 // ------------------------------------------------------------ アップロード
@@ -666,24 +860,26 @@ const queue = [];
 let active = 0;
 const PARALLEL = 3;
 
-$('#author').value = localStorage.getItem('inalco.author') || '';
-$('#author').addEventListener('change', () => localStorage.setItem('inalco.author', $('#author').value.trim()));
 $('#pwInput').value = sessionStorage.getItem('inalco.pw') || '';
 $('#pwInput').addEventListener('change', () => sessionStorage.setItem('inalco.pw', $('#pwInput').value));
 
+// 選ぶ・ドロップ・貼り付けたファイルは、まず「これでいいですか？」を出す
 function addFiles(files) {
+  const list = [...files].filter((f) => f && f.size);
+  if (list.length) openUploadDialog(list);
+}
+
+function enqueue(files, fields) {
   for (const f of files) {
-    if (!f || !f.size) continue;
     const row = el('li', 'q');
-    const name = el('span', 'q-name', f.name);
     const status = el('span', 'q-status');
     const bar = el('progress');
     bar.max = 1;
     bar.value = 0;
-    row.append(name, status, bar);
+    row.append(el('span', 'q-name', f.name), status, bar);
     $('#queue').prepend(row);
-    const item = { file: f, row, status, bar };
-    if (f.size > state.config.maxFileMb * 1024 * 1024) fail(item, errText('too_big'));
+    const item = { file: f, fields, row, status, bar };
+    if (f.size > state.config.maxFileMb * 1024 * 1024) fail(item, 'too_big');
     else queue.push(item);
   }
   pump();
@@ -700,13 +896,15 @@ function pump() {
   }
 }
 
-function fail(item, msg) {
+function fail(item, code) {
   item.row.classList.add('error');
-  item.status.textContent = msg;
+  const [ja, fr] = errPair(code);
+  item.status.classList.add('bi');
+  item.status.replaceChildren(el('span', 'ja', ja), el('span', 'fr', fr));
   item.bar.remove();
   const x = el('button', 'q-close', '✕');
   x.type = 'button';
-  x.setAttribute('aria-label', 'close');
+  x.setAttribute('aria-label', t('close'));
   x.addEventListener('click', () => item.row.remove());
   item.row.append(x);
 }
@@ -715,20 +913,22 @@ function uploadOne(item) {
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
     const fd = new FormData();
-    fd.append('author', $('#author').value.trim());
+    fd.append('author', item.fields.author);
+    fd.append('caption', item.fields.caption);
+    fd.append('tags', JSON.stringify(item.fields.tags));
     fd.append('file', item.file, item.file.name);
     xhr.open('POST', `/api/rooms/${encodeURIComponent(state.room)}/upload`);
     const pw = $('#pwInput').value;
     if (pw) xhr.setRequestHeader('X-Upload-Password', encodeURIComponent(pw));
-    item.status.textContent = t('uploading', 0);
+    bi(item.status, 'uploading', 0);
     xhr.upload.onprogress = (e) => {
       if (!e.lengthComputable) return;
       const p = e.loaded / e.total;
       item.bar.value = p * 0.9;
-      item.status.textContent = p >= 1 ? t('converting') : t('uploading', Math.round(p * 100));
+      if (p < 1) bi(item.status, 'uploading', Math.round(p * 100));
     };
     xhr.upload.onload = () => {
-      item.status.textContent = t('converting');
+      bi(item.status, 'converting');
       item.bar.removeAttribute('value'); // 変換中は不定表示
     };
     xhr.onload = () => {
@@ -738,20 +938,20 @@ function uploadOne(item) {
       } catch {}
       if (xhr.status === 201) {
         state.keys[data.id] = { key: data.deleteKey, exp: data.expiresAt };
-        saveKeys();
+        saveStore('inalco.keys', state.keys);
         item.row.classList.add('ok');
-        item.status.textContent = t('done');
+        bi(item.status, 'done');
         item.bar.value = 1;
         setTimeout(() => item.row.remove(), 2500);
         loadImages();
       } else {
         if (data.error === 'password') $('#pwField').hidden = false;
-        fail(item, errText(data.error));
+        fail(item, data.error || 'upload');
       }
       resolve();
     };
     xhr.onerror = () => {
-      fail(item, errText('network'));
+      fail(item, 'network');
       resolve();
     };
     xhr.send(fd);
@@ -762,9 +962,8 @@ function uploadOne(item) {
 function namedPaste(file) {
   if (file.name && file.name !== 'image.png' && file.name !== 'image.jpeg') return file;
   const d = new Date();
-  const p = (n) => String(n).padStart(2, '0');
   const ext = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
-  const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  const stamp = `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`;
   return new File([file], `paste-${stamp}.${ext}`, { type: file.type });
 }
 
@@ -832,7 +1031,7 @@ function setupUpload() {
     addFiles(await filesFromDrop(e.dataTransfer));
   });
 
-  // Ctrl+V / ⌘V で貼り付け（入力欄に文字を貼るときは邪魔しない）
+  // Ctrl+V / ⌘V で貼り付け（文字の貼り付けは邪魔しない）
   document.addEventListener('paste', (e) => {
     const files = [...(e.clipboardData?.files || [])];
     if (!files.length) return;
@@ -860,28 +1059,25 @@ function setupUpload() {
   }
 }
 
-// ------------------------------------------------------------ ビューア
+// ------------------------------------------------------------ ビューア（画像・なぜチル？・タグ・コメント）
 const viewer = $('#viewer');
+const roomPath = () => `/r/${encodeURIComponent(state.room)}`;
 
-function openViewer(i, push = true) {
-  const m = state.images[i];
-  if (!m) return;
-  if (push) history.pushState({ id: m.id }, '', `/r/${encodeURIComponent(state.room)}/i/${m.id}`);
-  showViewer(i);
+function openViewer(id, push = true, focusComment = false) {
+  if (!byId(id)) return;
+  if (push) history.pushState({ id }, '', `${roomPath()}/i/${id}`);
+  showViewer(id);
+  if (focusComment) setTimeout(() => $('#cText').focus(), 50);
 }
 
-function showViewer(i) {
-  const m = state.images[i];
+function showViewer(id) {
+  const m = byId(id);
   if (!m) return closeViewer(false);
-  state.viewer = i;
+  const changed = state.viewerId !== id;
+  state.viewerId = id;
   viewer.hidden = false;
   document.body.classList.add('noscroll');
   $('#vName').textContent = m.name;
-  const parts = [];
-  if (m.author) parts.push(t('by', m.author));
-  if (m.width) parts.push(`${m.width}×${m.height}`);
-  parts.push(fmtSize(m.size), remaining(m));
-  $('#vInfo').textContent = parts.join(' · ');
   const img = $('#vImg');
   const ph = $('#vPh');
   if (m.hasPreview) {
@@ -892,7 +1088,7 @@ function showViewer(i) {
       img.src = `/f/${m.id}/display`;
       img.dataset.id = m.id;
     }
-    img.alt = m.name;
+    img.alt = m.caption || m.name;
   } else {
     img.hidden = true;
     ph.hidden = false;
@@ -902,35 +1098,129 @@ function showViewer(i) {
   if (m.hasOriginal) {
     dl.href = `/f/${m.id}/original`;
     dl.download = m.name;
-    dl.textContent = t('download');
+    bi(dl, 'download');
   } else {
     dl.href = `/f/${m.id}/display`;
     dl.download = `${m.name.replace(/\.[^.]+$/, '')}.webp`;
-    dl.textContent = t('downloadWebp');
+    bi(dl, 'downloadWebp');
   }
-  $('#vDelete').hidden = !canDelete(m);
+  $('#vDelete').hidden = !canEdit(m);
   $('#vLike').dataset.likeId = m.id;
   paintLike($('#vLike'), m);
+  const list = visibleImages();
+  const i = list.findIndex((x) => x.id === id);
   $('#vPrev').hidden = i <= 0;
-  $('#vNext').hidden = i >= state.images.length - 1;
+  $('#vNext').hidden = i < 0 || i >= list.length - 1;
+  if (changed) {
+    $('#cText').value = '';
+    $('#cName').value = myName();
+    $('.v-panel').scrollTop = 0;
+  }
+  renderPanel(m);
+}
+
+function renderPanel(m) {
+  $('#vAuthor').textContent = authorLabel(m.author);
+  const parts = [];
+  if (m.width) parts.push(`${m.width}×${m.height}`);
+  parts.push(fmtSize(m.size), remaining(m).short);
+  $('#vInfo').textContent = parts.join(' · ');
+  $('#vEdit').hidden = !canEdit(m);
+  $('#vCaptionBox').hidden = !m.caption;
+  $('#vCaption').textContent = m.caption || '';
+  $('#vTags').replaceChildren(...(m.tags || []).map((tag) => tagChip(tag, setTagFilter)));
+
+  const comments = m.comments || [];
+  $('#vCount').textContent = comments.length ? `(${comments.length})` : '';
+  $('#vNoComments').hidden = comments.length > 0;
+  $('#vComments').replaceChildren(
+    ...comments.map((c) => {
+      const li = el('li', 'comment');
+      const head = el('div', 'c-head');
+      head.append(el('strong', null, authorLabel(c.name)), el('span', 'c-time', fmtTime(c.createdAt)));
+      if (state.me.admin || state.ckeys[c.id]) {
+        const x = el('button', 'c-del', '✕');
+        x.type = 'button';
+        x.title = t('del');
+        x.addEventListener('click', () => deleteComment(m, c));
+        head.append(x);
+      }
+      li.append(head, el('p', 'c-text', c.text));
+      return li;
+    }),
+  );
+}
+
+$('#vEdit').addEventListener('click', () => {
+  const m = byId(state.viewerId);
+  if (m) openEditDialog(m);
+});
+
+$('#commentForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = state.viewerId;
+  const text = $('#cText').value.trim();
+  if (!id || !text) return;
+  const name = $('#cName').value.trim();
+  setMyName(name);
+  const btn = $('#commentForm button[type="submit"]');
+  btn.disabled = true;
+  const r = await api(`/api/images/${id}/comments`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Voter': state.voter },
+    body: JSON.stringify({ name, text }),
+  });
+  btn.disabled = false;
+  if (!r.ok) return toast(r.data?.error === 'rate' ? errText('rate') : t('commentFail'));
+  const m = byId(id);
+  state.ckeys[r.data.commentId] = { key: r.data.commentKey, exp: m?.expiresAt ?? Date.now() + 86400_000 };
+  saveStore('inalco.ckeys', state.ckeys);
+  $('#cText').value = '';
+  applyServerImage(r.data.image);
+  const list = $('#vComments');
+  list.lastElementChild?.scrollIntoView({ block: 'nearest' });
+});
+
+// Enter で送信、Shift+Enter で改行（日本語入力の変換中は送信しない）
+$('#cText').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    $('#commentForm').requestSubmit();
+  }
+});
+
+async function deleteComment(m, c) {
+  if (!confirm(pair('confirmDelComment').join('\n'))) return;
+  const headers = {};
+  if (state.ckeys[c.id]) headers['X-Comment-Key'] = state.ckeys[c.id].key;
+  const r = await api(`/api/images/${m.id}/comments/${c.id}`, { method: 'DELETE', headers });
+  if (!r.ok && r.status !== 404) return toast(errText(r.data?.error || 'forbidden'));
+  delete state.ckeys[c.id];
+  saveStore('inalco.ckeys', state.ckeys);
+  m.comments = (m.comments || []).filter((x) => x.id !== c.id);
+  replaceCard(m);
+  if (state.viewerId === m.id) renderPanel(m);
+  loadImages();
 }
 
 function closeViewer(push = true) {
   if (viewer.hidden) return;
   viewer.hidden = true;
-  state.viewer = -1;
+  state.viewerId = null;
   document.body.classList.remove('noscroll');
   $('#vImg').removeAttribute('src');
   $('#vImg').dataset.id = '';
-  if (push) history.pushState({}, '', `/r/${encodeURIComponent(state.room)}`);
+  if (push) history.pushState({}, '', roomPath());
 }
 
-const step = (d) => {
-  const i = state.viewer + d;
-  if (i < 0 || i >= state.images.length) return;
-  history.replaceState({}, '', `/r/${encodeURIComponent(state.room)}/i/${state.images[i].id}`);
-  showViewer(i);
-};
+function step(d) {
+  const list = visibleImages();
+  const i = list.findIndex((x) => x.id === state.viewerId);
+  const next = list[i + d];
+  if (i < 0 || !next) return;
+  history.replaceState({}, '', `${roomPath()}/i/${next.id}`);
+  showViewer(next.id);
+}
 
 $('#vClose').addEventListener('click', () => closeViewer());
 $('#vPrev').addEventListener('click', () => step(-1));
@@ -939,8 +1229,7 @@ $('#vStage').addEventListener('click', (e) => {
   if (e.target.id === 'vStage') closeViewer();
 });
 $('#vCopy').addEventListener('click', async () => {
-  const m = state.images[state.viewer];
-  const url = `${location.origin}/r/${encodeURIComponent(state.room)}/i/${m.id}`;
+  const url = `${location.origin}${roomPath()}/i/${state.viewerId}`;
   try {
     await navigator.clipboard.writeText(url);
     toast(t('copied'));
@@ -948,7 +1237,10 @@ $('#vCopy').addEventListener('click', async () => {
     prompt(t('copy'), url);
   }
 });
-$('#vDelete').addEventListener('click', () => deleteImage(state.images[state.viewer]));
+$('#vDelete').addEventListener('click', () => {
+  const m = byId(state.viewerId);
+  if (m) deleteImage(m);
+});
 $('#vLike').addEventListener('click', (e) => toggleLike(e.currentTarget.dataset.likeId, e.currentTarget));
 
 // 画像をダブルクリック / ダブルタップでイイネ
@@ -957,34 +1249,34 @@ function likeByGesture(x, y) {
   const now = Date.now();
   if (now - lastGesture < 600) return; // タップとダブルクリックの二重発火を防ぐ
   lastGesture = now;
-  const m = state.images[state.viewer];
-  if (!m) return;
+  if (!state.viewerId) return;
   bigHeart(x, y);
   burstHearts({ x, y }, { count: 14, size: 28, spread: 90, height: 240 });
-  toggleLike(m.id, null, { force: true });
+  toggleLike(state.viewerId, null, { force: true });
 }
 $('#vImg').addEventListener('dblclick', (e) => likeByGesture(e.clientX, e.clientY));
 
+const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
 document.addEventListener('keydown', (e) => {
-  if (viewer.hidden) return;
+  if (viewer.hidden || infoDlg.open || typing(e)) return;
   if (e.key === 'Escape') closeViewer();
   else if (e.key === 'ArrowLeft') step(-1);
   else if (e.key === 'ArrowRight') step(1);
 });
 
-// スマホ：左右スワイプで前後の画像へ
+// スマホ：画像の上で左右スワイプ → 前後の画像、ダブルタップ → イイネ
 let touchX = null;
-viewer.addEventListener('touchstart', (e) => {
+let lastTap = { t: 0, x: 0, y: 0 };
+const stage = $('#vStage');
+stage.addEventListener('touchstart', (e) => {
   touchX = e.touches.length === 1 ? e.touches[0].clientX : null;
 }, { passive: true });
-let lastTap = { t: 0, x: 0, y: 0 };
-viewer.addEventListener('touchend', (e) => {
+stage.addEventListener('touchend', (e) => {
   if (touchX == null) return;
   const touch = e.changedTouches[0];
   const dx = touch.clientX - touchX;
   touchX = null;
   if (Math.abs(dx) > 60) return step(dx < 0 ? 1 : -1);
-  // ダブルタップ判定（画像の上で、短い間隔・近い位置）
   if (e.target.id !== 'vImg') return;
   const now = Date.now();
   if (now - lastTap.t < 320 && Math.hypot(touch.clientX - lastTap.x, touch.clientY - lastTap.y) < 40) {
@@ -999,11 +1291,10 @@ viewer.addEventListener('touchend', (e) => {
 window.addEventListener('popstate', () => {
   const m = location.pathname.match(/\/i\/([A-Za-z0-9_-]{12})$/);
   if (!m) return closeViewer(false);
-  const i = state.images.findIndex((x) => x.id === m[1]);
-  if (i >= 0) showViewer(i);
+  if (byId(m[1])) showViewer(m[1]);
 });
 
-// ------------------------------------------------------------ リアルタイム更新
+// ------------------------------------------------------------ 更新の受け取り
 // SSE（即時通知）が使えればそれで、使えなければ（Cloudflare Quick Tunnel など）4秒おきに取りに行く
 let lastSse = 0;
 function listen() {
@@ -1040,7 +1331,7 @@ function listen() {
 // ------------------------------------------------------------ 起動
 async function main() {
   // サーバーにつながるまで数秒おきに再試行
-  while (!(state.config = (await api('/api/config')).data)) await new Promise((r) => setTimeout(r, 3000));
+  while (!(state.config = (await api('/api/config')).data)) await sleep(3000);
   await loadMe();
   $('#pwField').hidden = !state.config.uploadPasswordRequired;
 
@@ -1049,7 +1340,7 @@ async function main() {
 
   if (!room || !state.config.rooms.includes(room)) {
     $('#lobby').hidden = false;
-    applyLang();
+    applyTexts();
     await loadLobby();
     if (room) toast(t('noRoom'));
     setInterval(loadLobby, 30_000);
@@ -1058,21 +1349,16 @@ async function main() {
 
   state.room = room;
   $('#board').hidden = false;
-  applyLang();
+  applyTexts();
   setupUpload();
   await loadImages();
   listen();
   setInterval(tick, 20_000);
 
   if (m[2]) {
-    const i = state.images.findIndex((x) => x.id === m[2]);
-    if (i >= 0) {
-      history.replaceState({}, '', `/r/${encodeURIComponent(room)}`);
-      openViewer(i);
-    } else {
-      toast(t('notFound'));
-      history.replaceState({}, '', `/r/${encodeURIComponent(room)}`);
-    }
+    history.replaceState({}, '', roomPath());
+    if (byId(m[2])) openViewer(m[2]);
+    else toast(t('notFound'));
   }
 }
 

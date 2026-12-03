@@ -68,8 +68,48 @@ const isLive = (m) => m.expiresAt > Date.now();
 
 // voter: 閲覧者の投票者IDのハッシュ（その人がイイネ済みかを返すため）
 function publicMeta(m, voter = null) {
-  const { deleteKeyHash, voters = [], ...rest } = m;
-  return { ...rest, likes: voters.length, liked: Boolean(voter && voters.includes(voter)) };
+  const { deleteKeyHash, voters = [], comments = [], ...rest } = m;
+  return {
+    ...rest,
+    likes: voters.length,
+    liked: Boolean(voter && voters.includes(voter)),
+    comments: comments.map(({ keyHash, ...c }) => c),
+  };
+}
+
+// ---------------------------------------------------------------- 入力の整形（名前・説明・タグ・コメント）
+const oneLine = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+const multiLine = (s, max) =>
+  String(s ?? '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, max);
+
+// タグ: 配列か文字列。「#」かカンマがあればそれで区切り、なければ空白で区切る。8個まで・1つ24文字まで
+function parseTags(v) {
+  let parts;
+  if (Array.isArray(v)) parts = v;
+  else {
+    const s = String(v ?? '');
+    parts = /[#,、，]/.test(s) ? s.split(/[#,、，\n]+/) : s.split(/\s+/);
+  }
+  const out = [];
+  for (const p of parts) {
+    const tag = oneLine(String(p).replace(/^[#＃]+/, ''), 24);
+    if (tag && !out.some((o) => o.toLowerCase() === tag.toLowerCase())) out.push(tag);
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+
+const LIMITS = { author: 40, caption: 600, comment: 300, comments: 300 };
+
+// アップロードした本人か（アップロード時に渡した削除・編集キーを持っているか）
+function isOwner(req, m) {
+  const key = String(req.get('x-delete-key') || '');
+  return Boolean(key) && safeEqual(sha256(key).toString('hex'), m.deleteKeyHash);
 }
 
 // 端末ごとのランダムな投票者ID（ブラウザが保存）を受け取り、ハッシュにして使う
@@ -117,6 +157,10 @@ async function loadExisting() {
       const meta = JSON.parse(await fs.readFile(path.join(dirOf(e.name), 'meta.json'), 'utf8'));
       if (meta.id !== e.name) throw new Error('id mismatch');
       if (!Array.isArray(meta.voters)) meta.voters = [];
+      if (!Array.isArray(meta.comments)) meta.comments = [];
+      if (!Array.isArray(meta.tags)) meta.tags = [];
+      meta.caption ??= '';
+      meta.updatedAt ??= meta.createdAt;
       images.set(meta.id, meta);
     } catch {
       await fs.rm(dirOf(e.name), { recursive: true, force: true });
@@ -254,7 +298,7 @@ function limiter(max) {
 }
 const processLimit = limiter(2);
 
-async function processFile(file, room, author) {
+async function processFile(file, room, { author, caption, tags }) {
   const buf = await fs.readFile(file.path);
   const name = fixName(file.originalname);
   const ext = extOf(name);
@@ -305,6 +349,8 @@ async function processFile(file, room, author) {
       name,
       ext,
       author,
+      caption,
+      tags,
       size: buf.length,
       width,
       height,
@@ -313,10 +359,12 @@ async function processFile(file, room, author) {
       hasOriginal: keepOriginal,
       format: norm.via,
       createdAt: now,
+      updatedAt: now,
       expiresAt: now + TTL_MS,
       diskBytes,
       deleteKeyHash: sha256(deleteKey).toString('hex'),
       voters: [],
+      comments: [],
     };
     await fs.writeFile(path.join(dir, 'meta.json'), JSON.stringify(meta));
     images.set(id, meta);
@@ -470,7 +518,7 @@ app.get('/api/rooms/:room/events', roomParam, (req, res) => {
 const upload = multer({
   dest: TMP_DIR,
   defParamCharset: 'utf8', // 日本語・フランス語のファイル名をそのまま受け取る
-  limits: { fileSize: config.maxFileMb * MB, files: 1, fields: 5, fieldSize: 1024 },
+  limits: { fileSize: config.maxFileMb * MB, files: 1, fields: 8, fieldSize: 8 * 1024 },
 }).single('file');
 
 app.post('/api/rooms/:room/upload', roomParam, checkUploadPassword, (req, res) => {
@@ -484,8 +532,16 @@ app.post('/api/rooms/:room/upload', roomParam, checkUploadPassword, (req, res) =
       }
       if (!f) return res.status(400).json({ error: 'no_file' });
       if (totalBytes() + f.size * 1.5 > config.maxTotalMb * MB) return res.status(507).json({ error: 'full' });
-      const author = String(req.body?.author || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
-      const result = await processLimit(() => processFile(f, req.params.room, author));
+      let tags = req.body?.tags;
+      try {
+        tags = JSON.parse(tags);
+      } catch {} // JSON でなければ文字列のまま区切る
+      const info = {
+        author: oneLine(req.body?.author, LIMITS.author),
+        caption: multiLine(req.body?.caption, LIMITS.caption),
+        tags: parseTags(tags),
+      };
+      const result = await processLimit(() => processFile(f, req.params.room, info));
       res.status(201).json(result);
     } catch (e) {
       if (!e.expose) console.error('upload failed:', e);
@@ -530,10 +586,60 @@ app.post('/api/images/:id/like', express.json({ limit: '1kb' }), async (req, res
 app.delete('/api/images/:id', async (req, res) => {
   const m = getLive(req.params.id);
   if (!m) return res.status(404).json({ error: 'not_found' });
-  const key = String(req.get('x-delete-key') || '');
-  const owner = key && safeEqual(sha256(key).toString('hex'), m.deleteKeyHash);
-  if (!owner && !adminOf(req)) return res.status(403).json({ error: 'forbidden' });
+  if (!isOwner(req, m) && !adminOf(req)) return res.status(403).json({ error: 'forbidden' });
   await removeImage(m.id);
+  res.status(204).end();
+});
+
+// 名前・なぜチル？・タグの編集（アップロードした本人とオーサーだけ）
+app.patch('/api/images/:id', express.json({ limit: '16kb' }), async (req, res) => {
+  const m = getLive(req.params.id);
+  if (!m) return res.status(404).json({ error: 'not_found' });
+  if (!isOwner(req, m) && !adminOf(req)) return res.status(403).json({ error: 'forbidden' });
+  const b = req.body || {};
+  if ('author' in b) m.author = oneLine(b.author, LIMITS.author);
+  if ('caption' in b) m.caption = multiLine(b.caption, LIMITS.caption);
+  if ('tags' in b) m.tags = parseTags(b.tags);
+  m.updatedAt = Date.now();
+  await saveMeta(m);
+  notifyRoom(m.room);
+  res.json({ image: publicMeta(m, voterOf(req)) });
+});
+
+// コメント（誰でも書ける。消せるのは書いた本人とオーサー）
+app.post('/api/images/:id/comments', express.json({ limit: '8kb' }), async (req, res) => {
+  const m = getLive(req.params.id);
+  if (!m) return res.status(404).json({ error: 'not_found' });
+  if (!rateOk(`comment:${req.ip}`, 300)) return res.status(429).json({ error: 'rate' });
+  const text = multiLine(req.body?.text, LIMITS.comment);
+  if (!text) return res.status(400).json({ error: 'empty' });
+  if (m.comments.length >= LIMITS.comments) return res.status(409).json({ error: 'too_many' });
+  const commentKey = crypto.randomBytes(18).toString('base64url');
+  const c = {
+    id: crypto.randomBytes(6).toString('base64url'),
+    name: oneLine(req.body?.name, LIMITS.author),
+    text,
+    createdAt: Date.now(),
+    keyHash: sha256(commentKey).toString('hex'),
+  };
+  m.comments.push(c);
+  m.updatedAt = Date.now();
+  await saveMeta(m);
+  notifyRoom(m.room);
+  res.status(201).json({ commentId: c.id, commentKey, image: publicMeta(m, voterOf(req)) });
+});
+
+app.delete('/api/images/:id/comments/:cid', async (req, res) => {
+  const m = getLive(req.params.id);
+  const i = m ? m.comments.findIndex((c) => c.id === req.params.cid) : -1;
+  if (i === -1) return res.status(404).json({ error: 'not_found' });
+  const key = String(req.get('x-comment-key') || '');
+  const mine = key && safeEqual(sha256(key).toString('hex'), m.comments[i].keyHash);
+  if (!mine && !adminOf(req)) return res.status(403).json({ error: 'forbidden' });
+  m.comments.splice(i, 1);
+  m.updatedAt = Date.now();
+  await saveMeta(m);
+  notifyRoom(m.room);
   res.status(204).end();
 });
 

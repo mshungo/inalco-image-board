@@ -4,28 +4,25 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#1d3557">
-  <title>INALCO 交流会 画像ボード</title>
+  <title>INALCO 交流会 画像ボード / Échange INALCO</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <!-- 文言はすべて app.js の I18N にあり、data-i18n の要素に「日本語 / Français」で入ります -->
   <header class="top">
     <a class="brand" href="/">
       <span class="brand-mark" aria-hidden="true">日仏</span>
       <span class="brand-text">
-        <strong data-i18n="title">INALCO 交流会 画像ボード</strong>
-        <small data-i18n="subtitle">日仏オンライン交流会</small>
+        <strong>INALCO 交流会 画像ボード</strong>
+        <small>Échange INALCO — tableau d’images</small>
       </span>
     </a>
-    <div class="lang" role="group" aria-label="Language">
-      <button type="button" data-lang="ja">日本語</button>
-      <button type="button" data-lang="fr">Français</button>
-    </div>
   </header>
 
   <!-- ルーム選択（入口） -->
   <main id="lobby" class="lobby" hidden>
-    <h1 data-i18n="lead">ルームを選んでください</h1>
+    <h1 class="bi-block" data-i18n="lead"></h1>
     <p class="note" id="lobbyNote"></p>
     <nav id="rooms" class="rooms" aria-label="rooms"></nav>
   </main>
@@ -33,40 +30,41 @@
   <!-- ルームのボード -->
   <main id="board" class="board" hidden>
     <div class="board-head">
-      <a class="back" href="/" data-i18n="back">ルーム一覧へ</a>
+      <a class="back" href="/">← <span data-i18n="back"></span></a>
       <h1 id="roomTitle"></h1>
       <span id="count" class="count"></span>
       <div class="sort" role="group" aria-label="sort">
-        <button type="button" data-sort="new" data-i18n="sortNew">新着順</button>
-        <button type="button" data-sort="top" data-i18n="sortTop">イイネ順</button>
+        <button type="button" data-sort="new" data-i18n="sortNew"></button>
+        <button type="button" data-sort="top" data-i18n="sortTop"></button>
       </div>
     </div>
 
-    <section id="drop" class="drop" tabindex="0" role="button" aria-describedby="dropHint">
+    <section id="drop" class="drop" tabindex="0" role="button">
       <svg class="drop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <p class="drop-title only-desktop" data-i18n="dropTitle">ここに画像をドラッグ＆ドロップ</p>
-      <p class="drop-title only-touch" data-i18n="mobilePick">写真を選ぶ / 撮る</p>
-      <p id="dropHint" class="drop-hint only-desktop" data-i18n="dropHint">クリックで選択 ・ Ctrl+V で貼り付け</p>
+      <p class="drop-title only-desktop bi-block" data-i18n="dropTitle"></p>
+      <p class="drop-title only-touch bi-block" data-i18n="mobilePick"></p>
+      <p class="drop-hint only-desktop" data-i18n="dropHint"></p>
       <p class="drop-formats" data-i18n="formats"></p>
       <input type="file" id="file" multiple hidden
         accept="image/*,.heic,.heif,.hif,.avif,.jxl,.tif,.tiff,.bmp,.ico,.svg,.psd,.dng,.cr2,.cr3,.nef,.arw,.orf,.rw2,.raf,.pef,.srw">
     </section>
 
     <div class="tools">
-      <label class="field">
-        <span data-i18n="yourName">お名前（任意）</span>
-        <input type="text" id="author" maxlength="40" autocomplete="nickname">
-      </label>
-      <button type="button" id="pasteBtn" class="btn" data-i18n="pasteBtn" hidden>クリップボードから貼り付け</button>
+      <button type="button" id="pasteBtn" class="btn" data-i18n="pasteBtn" hidden></button>
       <label class="field" id="pwField" hidden>
-        <span data-i18n="uploadPw">アップロード用パスワード</span>
+        <span data-i18n="uploadPw"></span>
         <input type="password" id="pwInput" autocomplete="current-password">
       </label>
     </div>
 
     <ul id="queue" class="queue" aria-live="polite"></ul>
 
-    <p id="empty" class="empty" data-i18n="empty" hidden>まだ画像はありません。</p>
+    <div id="filterBar" class="filter-bar" hidden>
+      <span id="filterText"></span>
+      <button type="button" id="filterClear" class="btn small" data-i18n="clearFilter"></button>
+    </div>
+
+    <p id="empty" class="empty" data-i18n="empty" hidden></p>
     <ul id="grid" class="grid"></ul>
   </main>
 
@@ -74,54 +72,103 @@
     <span id="ttlNote"></span>
     <span class="author-area">
       <span id="authorBadge" class="badge" hidden></span>
-      <button type="button" id="loginBtn" class="link" data-i18n="authorLogin" hidden>オーサーとしてログイン</button>
-      <button type="button" id="logoutBtn" class="link" data-i18n="logout" hidden>ログアウト</button>
+      <button type="button" id="loginBtn" class="link" data-i18n="authorLogin" hidden></button>
+      <button type="button" id="logoutBtn" class="link" data-i18n="logout" hidden></button>
     </span>
   </footer>
 
   <!-- 画像ビューア -->
   <div id="viewer" class="viewer" hidden role="dialog" aria-modal="true">
     <div class="v-bar">
-      <div class="v-text">
-        <span id="vName" class="v-name"></span>
-        <span id="vInfo" class="v-info"></span>
-      </div>
+      <span id="vName" class="v-name"></span>
       <div class="v-actions">
         <button type="button" id="vLike" class="like">
           <svg class="like-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
           <span class="like-n">0</span>
         </button>
-        <a id="vDownload" class="btn" download data-i18n="download">原本を保存</a>
-        <button type="button" id="vCopy" class="btn" data-i18n="copy">リンクをコピー</button>
-        <button type="button" id="vDelete" class="btn danger" data-i18n="del" hidden>削除</button>
-        <button type="button" id="vClose" class="btn icon" aria-label="close">✕</button>
+        <a id="vDownload" class="btn" download></a>
+        <button type="button" id="vCopy" class="btn" data-i18n="copy"></button>
+        <button type="button" id="vDelete" class="btn danger" data-i18n="del" hidden></button>
+        <button type="button" id="vClose" class="btn icon" aria-label="閉じる / Fermer">✕</button>
       </div>
     </div>
-    <div class="v-stage" id="vStage">
-      <button type="button" id="vPrev" class="nav prev" aria-label="previous">‹</button>
-      <img id="vImg" alt="">
-      <div id="vPh" class="ph big" hidden></div>
-      <button type="button" id="vNext" class="nav next" aria-label="next">›</button>
+    <div class="v-body">
+      <div class="v-stage" id="vStage">
+        <button type="button" id="vPrev" class="nav prev" aria-label="前へ / Précédent">‹</button>
+        <img id="vImg" alt="">
+        <div id="vPh" class="ph big" hidden></div>
+        <button type="button" id="vNext" class="nav next" aria-label="次へ / Suivant">›</button>
+      </div>
+      <aside class="v-panel">
+        <div class="v-head">
+          <div>
+            <div id="vAuthor" class="v-author"></div>
+            <div id="vInfo" class="v-info"></div>
+          </div>
+          <button type="button" id="vEdit" class="btn small" data-i18n="edit" hidden></button>
+        </div>
+        <section id="vCaptionBox" class="v-caption">
+          <h3 data-i18n="whyChill"></h3>
+          <p id="vCaption"></p>
+        </section>
+        <div id="vTags" class="chips"></div>
+        <section class="v-comments">
+          <h3><span data-i18n="comments"></span> <span id="vCount" class="count"></span></h3>
+          <ul id="vComments" class="comments"></ul>
+          <p id="vNoComments" class="muted small" data-i18n="noComments"></p>
+          <form id="commentForm" class="comment-form">
+            <input type="text" id="cName" maxlength="40" autocomplete="nickname">
+            <textarea id="cText" rows="2" maxlength="300" required></textarea>
+            <button type="submit" class="btn primary" data-i18n="send"></button>
+          </form>
+        </section>
+      </aside>
     </div>
   </div>
 
+  <!-- アップロード前の確認 / 情報の編集 -->
+  <dialog id="infoDlg" class="dlg wide" aria-labelledby="infoTitle">
+    <form id="infoForm" method="dialog">
+      <h2 id="infoTitle" class="bi-block"></h2>
+      <p id="infoCount" class="muted"></p>
+      <ul id="previews" class="previews"></ul>
+      <label class="field">
+        <span><span data-i18n="yourName"></span></span>
+        <input type="text" id="fName" maxlength="40" autocomplete="nickname">
+      </label>
+      <label class="field">
+        <span><strong data-i18n="whyChill"></strong> <small class="muted" data-i18n="optional"></small></span>
+        <textarea id="fCaption" rows="3" maxlength="600"></textarea>
+      </label>
+      <label class="field">
+        <span><span data-i18n="tags"></span> <small class="muted" data-i18n="tagsHint"></small></span>
+        <input type="text" id="fTags" maxlength="300">
+      </label>
+      <div id="fTagChips" class="chips"></div>
+      <div class="dlg-actions">
+        <button type="button" id="infoCancel" class="btn" data-i18n="cancel"></button>
+        <button type="submit" id="infoOk" class="btn primary"></button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- オーサーの GitHub ログイン（デバイスフロー） -->
   <dialog id="loginDlg" class="dlg" aria-labelledby="dlgTitle">
-    <h2 id="dlgTitle" data-i18n="deviceTitle">GitHub でオーサーとしてログイン</h2>
-    <p data-i18n="deviceStep1">1. GitHub のコード入力ページを開きます</p>
-    <a id="dlgOpen" class="btn primary" href="https://github.com/login/device" target="_blank" rel="noopener noreferrer" data-i18n="deviceOpen">GitHub を開く</a>
-    <p data-i18n="deviceStep2">2. このコードを入力して承認します</p>
+    <h2 id="dlgTitle" class="bi-block" data-i18n="deviceTitle"></h2>
+    <p data-i18n="deviceStep1"></p>
+    <a id="dlgOpen" class="btn primary" href="https://github.com/login/device" target="_blank" rel="noopener noreferrer" data-i18n="deviceOpen"></a>
+    <p data-i18n="deviceStep2"></p>
     <div class="code-row">
       <code id="dlgCode" class="code">…</code>
-      <button type="button" id="dlgCopy" class="btn" data-i18n="copyCode">コードをコピー</button>
+      <button type="button" id="dlgCopy" class="btn" data-i18n="copyCode"></button>
     </div>
     <p id="dlgStatus" class="dlg-status" aria-live="polite"></p>
     <div class="dlg-actions">
-      <button type="button" id="dlgClose" class="btn" data-i18n="close">閉じる</button>
+      <button type="button" id="dlgClose" class="btn" data-i18n="close"></button>
     </div>
   </dialog>
 
-  <div id="dragOverlay" class="drag-overlay" hidden><span data-i18n="dropNow">ドロップしてアップロード</span></div>
+  <div id="dragOverlay" class="drag-overlay" hidden><span class="bi-block" data-i18n="dropNow"></span></div>
   <div id="hearts" class="hearts" aria-hidden="true"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
