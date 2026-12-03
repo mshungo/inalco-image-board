@@ -99,6 +99,8 @@ const I18N = {
     password: ['アップロード用パスワードが違います', 'Mot de passe d’envoi incorrect'],
     process: ['画像の変換に失敗しました', 'Échec de la conversion de l’image'],
     upload: ['アップロードに失敗しました', 'Échec de l’envoi'],
+    no_file: ['ファイルを読み込めませんでした。もう一度選び直してください', 'Fichier illisible, choisissez-le à nouveau'],
+    room: ['このルームは見つかりません', 'Salle introuvable'],
     network: ['通信エラーです', 'Erreur réseau'],
     forbidden: ['これができるのはアップロードした人とオーサーだけです', 'Réservé à la personne qui a envoyé l’image et à l’auteur'],
   },
@@ -896,11 +898,16 @@ function pump() {
   }
 }
 
-function fail(item, code) {
+// detail: 原因の手がかり（HTTP の番号など）。うまくいかないときに伝えてもらえるよう小さく出す
+function fail(item, code, detail = '') {
   item.row.classList.add('error');
   const [ja, fr] = errPair(code);
   item.status.classList.add('bi');
   item.status.replaceChildren(el('span', 'ja', ja), el('span', 'fr', fr));
+  if (detail) {
+    item.status.append(el('small', 'q-detail', `(${detail})`));
+    console.warn('upload failed:', item.file.name, detail);
+  }
   item.bar.remove();
   const x = el('button', 'q-close', '✕');
   x.type = 'button';
@@ -946,12 +953,13 @@ function uploadOne(item) {
         loadImages();
       } else {
         if (data.error === 'password') $('#pwField').hidden = false;
-        fail(item, data.error || 'upload');
+        const known = data.error && data.error !== 'upload' && I18N.err[data.error];
+        fail(item, data.error || 'upload', known ? '' : [`HTTP ${xhr.status}`, data.detail].filter(Boolean).join(' · '));
       }
       resolve();
     };
     xhr.onerror = () => {
-      fail(item, 'network');
+      fail(item, 'network', `${item.file.type || '?'} · ${Math.round(item.file.size / 1024)} KB`);
       resolve();
     };
     xhr.send(fd);
@@ -1007,7 +1015,17 @@ function setupUpload() {
   // ページ全体をドロップ先にする
   let depth = 0;
   const overlay = $('#dragOverlay');
-  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  // ボード上の画像（サムネや拡大画像）をドラッグしたときは、ブラウザが画像を「ファイル」として
+  // 持ち出すので、そのままだとアップロードになってしまう。ページの中から始まったドラッグは無視する
+  // （デスクトップなどへ持ち出して保存することはできる）
+  let innerDrag = false;
+  document.addEventListener('dragstart', () => {
+    innerDrag = true;
+  });
+  document.addEventListener('dragend', () => {
+    innerDrag = false;
+  });
+  const hasFiles = (e) => !innerDrag && [...(e.dataTransfer?.types || [])].includes('Files');
   window.addEventListener('dragenter', (e) => {
     if (!hasFiles(e)) return;
     e.preventDefault();

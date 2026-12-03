@@ -531,7 +531,9 @@ app.post('/api/rooms/:room/upload', roomParam, checkUploadPassword, (req, res) =
     try {
       if (err) {
         const big = err.code === 'LIMIT_FILE_SIZE';
-        return res.status(big ? 413 : 400).json({ error: big ? 'too_big' : 'upload' });
+        const detail = String(err.code || err.message || '').slice(0, 80);
+        if (!big) console.error('upload rejected:', detail);
+        return res.status(big ? 413 : 400).json({ error: big ? 'too_big' : 'upload', detail });
       }
       if (!f) return res.status(400).json({ error: 'no_file' });
       if (totalBytes() + f.size * 1.5 > config.maxTotalMb * MB) return res.status(507).json({ error: 'full' });
