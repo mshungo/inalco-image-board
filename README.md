@@ -87,7 +87,7 @@ $env:ADMIN_PASSWORD = "好きなパスワード"; npm start
 
 1. このリポジトリを GitHub に push
 2. [Render](https://render.com) で **New → Blueprint** を選び、このリポジトリを指定（`render.yaml` を読み込みます）
-3. `GITHUB_CLIENT_ID`・`GITHUB_CLIENT_SECRET`・`ADMIN_GITHUB_USER`・`PUBLIC_URL` を入力
+3. `GITHUB_CLIENT_ID`・`GITHUB_CLIENT_SECRET`・`PUBLIC_URL` を入力（オーサー `ADMIN_GITHUB_USER` は `render.yaml` で `mshungo` に設定済み）
 
 > 無料プランはディスクが一時的なもので、15分アクセスがないとスリープし、**再起動すると画像が消えます**。
 > 24時間確実に残したい場合は、有料プラン（Starter）に Persistent Disk を付けて `DATA_DIR` をそのディスクにしてください。
