@@ -24,7 +24,6 @@
   <!-- ルーム選択（入口） -->
   <main id="lobby" class="lobby" hidden>
     <h1 class="bi-block" data-i18n="lead"></h1>
-    <p class="note" id="lobbyNote"></p>
     <nav id="rooms" class="rooms" aria-label="rooms"></nav>
   </main>
 
@@ -42,16 +41,12 @@
 
     <section id="drop" class="drop" tabindex="0" role="button">
       <svg class="drop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <p class="drop-title only-desktop bi-block" data-i18n="dropTitle"></p>
-      <p class="drop-title only-touch bi-block" data-i18n="mobilePick"></p>
-      <p class="drop-hint only-desktop" data-i18n="dropHint"></p>
-      <p class="drop-formats" data-i18n="formats"></p>
+      <p class="drop-title bi-block" data-i18n="addPhotos"></p>
       <input type="file" id="file" multiple hidden
         accept="image/*,.heic,.heif,.hif,.avif,.jxl,.tif,.tiff,.bmp,.ico,.svg,.psd,.dng,.cr2,.cr3,.nef,.arw,.orf,.rw2,.raf,.pef,.srw">
     </section>
 
     <div class="tools">
-      <button type="button" id="pasteBtn" class="btn" data-i18n="pasteBtn" hidden></button>
       <label class="field" id="pwField" hidden>
         <span data-i18n="uploadPw"></span>
         <input type="password" id="pwInput" autocomplete="current-password">
@@ -101,7 +96,7 @@
         <button type="button" id="vNext" class="nav next" aria-label="次へ / Suivant">›</button>
       </div>
       <aside class="v-panel">
-        <!-- 作品プレート（いま決まっているタイトル） -->
+        <!-- 作品プレート（タイトル。みんなで話して決め、投稿した人が「タイトルを入れる」で入れる） -->
         <div id="vPlaque" class="plaque big"></div>
         <div class="v-head">
           <div>
@@ -112,24 +107,10 @@
         </div>
         <div id="vTags" class="chips"></div>
 
-        <!-- タイトル案と投票 -->
-        <section class="v-proposals">
-          <h3><span data-i18n="proposals"></span> <span id="vPCount" class="count"></span></h3>
-          <p class="muted small" data-i18n="voteHint"></p>
-          <ol id="vProposals" class="proposals"></ol>
-          <form id="proposalForm" class="proposal-form">
-            <input type="text" id="pJa" maxlength="60" autocomplete="off" lang="ja">
-            <input type="text" id="pFr" maxlength="60" autocomplete="off" lang="fr">
-            <div class="pf-row">
-              <input type="text" id="pName" maxlength="40" autocomplete="nickname">
-              <button type="submit" class="btn primary" data-i18n="propose"></button>
-            </div>
-          </form>
-        </section>
+
         <section class="v-comments">
           <h3><span data-i18n="comments"></span> <span id="vCount" class="count"></span></h3>
           <ul id="vComments" class="comments"></ul>
-          <p id="vNoComments" class="muted small" data-i18n="noComments"></p>
           <form id="commentForm" class="comment-form">
             <input type="text" id="cName" maxlength="40" autocomplete="nickname">
             <textarea id="cText" rows="2" maxlength="300" required></textarea>
@@ -144,16 +125,14 @@
   <dialog id="infoDlg" class="dlg wide" aria-labelledby="infoTitle">
     <form id="infoForm" method="dialog">
       <h2 id="infoTitle" class="bi-block"></h2>
-      <p id="infoCount" class="muted"></p>
-      <p class="muted small" data-i18n="provTitleHint"></p>
-      <!-- 1 枚ずつ: プレビューと仮タイトル（日本語・フランス語） -->
+      <!-- 1 枚ずつ: プレビューとタイトル（日本語・フランス語。あとで入れてもよい） -->
       <ul id="previews" class="previews"></ul>
       <label class="field">
-        <span><span data-i18n="yourName"></span></span>
+        <span data-i18n="yourName"></span>
         <input type="text" id="fName" maxlength="40" autocomplete="nickname">
       </label>
       <label class="field">
-        <span><span data-i18n="tags"></span> <small class="muted" data-i18n="tagsHint"></small></span>
+        <span data-i18n="tags"></span>
         <input type="text" id="fTags" maxlength="300">
       </label>
       <div id="fTagChips" class="chips"></div>

@@ -6,10 +6,10 @@
   const ROOMS = ['1', '2', '3'];
   const TTL = 24 * 3600_000;
   const MAX_FILE_MB = 30;
-  const LIMITS = { author: 40, comment: 300, comments: 300, title: 60, proposals: 40 };
+  const LIMITS = { author: 40, comment: 300, comments: 300, title: 60 };
   const ROOT = new URL('./', document.currentScript.src); // demo/ のフォルダ
   const BASE = (document.documentElement.dataset.base || '').replace(/\/+$/, '');
-  const SEEDED_KEY = 'inalco.demo.seeded';
+  const SEEDED_KEY = 'inalco.demo.v2'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
 
   // GitHub Pages では /demo/r/1 のような場所を直接開けないので、入口のページが ?path=/r/1 を付けて連れてくる
   const q = new URLSearchParams(location.search);
@@ -64,34 +64,16 @@
     }
     return out;
   }
-  const sameText = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
-
-  // ---------------------------------------------------------------- タイトル（server.js と同じ決め方）
-  function titleCandidates(m) {
-    const list = [];
-    if (m.titleJa || m.titleFr) list.push({ id: 'u', ja: m.titleJa, fr: m.titleFr, name: m.author, uploader: true, createdAt: m.createdAt });
-    for (const p of m.proposals) list.push({ id: p.id, ja: p.ja, fr: p.fr, name: p.name, uploader: false, createdAt: p.createdAt });
-    return list;
-  }
+  // ---------------------------------------------------------------- 公開用の情報（server.js の publicMeta と同じ形）
   function publicMeta(m, voter) {
-    const counts = {};
-    for (const pid of Object.values(m.titleVotes)) counts[pid] = (counts[pid] || 0) + 1;
-    const candidates = titleCandidates(m).map((c) => ({ ...c, votes: counts[c.id] || 0 }));
-    let winner = null;
-    for (const c of candidates) if (!winner || c.votes > winner.votes) winner = c;
-    const { deleteKey, voters, comments, proposals, titleVotes, ...rest } = m;
-    const myVote = voter ? titleVotes[voter] : null;
+    const { deleteKey, voters, comments, ...rest } = m;
     return {
       ...rest,
       likes: voters.length,
       liked: Boolean(voter && voters.includes(voter)),
       comments: comments.map(({ key, ...c }) => c),
-      proposals: candidates,
-      title: winner ? { id: winner.id, ja: winner.ja, fr: winner.fr, votes: winner.votes, uploader: winner.uploader } : null,
-      myTitleVote: myVote && candidates.some((c) => c.id === myVote) ? myVote : null,
     };
   }
-
   // ---------------------------------------------------------------- 画像の変換（ブラウザの canvas で WebP に）
   async function decode(file) {
     try {
@@ -155,8 +137,6 @@
       deleteKey,
       voters: [],
       comments: [],
-      proposals: [],
-      titleVotes: {},
     };
     images.set(rec.id, rec);
     await save(rec);
@@ -166,28 +146,28 @@
   // ---------------------------------------------------------------- 最初から入っている見本（tools/build-demo.mjs が作る絵）
   const SEEDS = [
     {
-      room: '1', file: 'sample-1.jpg', author: 'Yuki', titleJa: '夕暮れの約束', titleFr: 'La promesse du crépuscule', tags: ['夕日'],
-      proposals: [{ ja: '燃える空', fr: 'Ciel en feu', name: 'Camille', votes: 2 }, { ja: '', fr: 'Fin de journée', name: 'Paul', votes: 1 }],
-      uploaderVotes: 1, likes: 4, comments: [{ name: 'Léa', text: 'Magnifique ! 🌅' }],
+      room: '1', file: 'sample-1.jpg', author: 'Yuki', titleJa: '夕暮れの約束', titleFr: 'La promesse du crépuscule', tags: ['夕日'], likes: 4,
+      comments: [
+        { name: 'Camille', text: '「燃える空」はどう？' },
+        { name: 'Yuki', text: 'Plutôt une promesse… « La promesse du crépuscule » ?' },
+        { name: 'Léa', text: 'Oui ! いいね 🌅' },
+      ],
     },
     {
-      room: '1', file: 'sample-2.jpg', author: 'Camille', titleJa: '', titleFr: 'Bleu de minuit',
-      proposals: [{ ja: '真夜中の青', fr: '', name: 'Hana', votes: 1 }], uploaderVotes: 0, likes: 2, comments: [],
+      room: '1', file: 'sample-2.jpg', author: 'Camille', titleJa: '', titleFr: '', likes: 2,
+      comments: [{ name: 'Hana', text: '「真夜中の青」は？' }, { name: 'Camille', text: '« Bleu de minuit »… joli !' }],
     },
     {
-      room: '2', file: 'sample-3.jpg', author: 'Sora', titleJa: '海辺の朝', titleFr: 'Matin au bord de la mer', tags: ['海'],
-      proposals: [{ ja: '波のあいさつ', fr: 'Le bonjour des vagues', name: 'Inès', votes: 2 }], uploaderVotes: 2, likes: 3,
-      comments: [{ name: 'Kenta', text: '朝の光がきれい' }],
+      room: '2', file: 'sample-3.jpg', author: 'Sora', titleJa: '海辺の朝', titleFr: 'Matin au bord de la mer', tags: ['海'], likes: 3,
+      comments: [{ name: 'Inès', text: 'On dirait le matin.' }],
+    },
+    { room: '2', file: 'sample-4.jpg', author: 'Léa', titleJa: '', titleFr: '', likes: 1, comments: [] },
+    {
+      room: '3', file: 'sample-5.jpg', author: 'Hugo', titleJa: '森の小道', titleFr: 'Le sentier de la forêt', tags: ['森'], likes: 2,
+      comments: [],
     },
     {
-      room: '2', file: 'sample-4.jpg', author: 'Léa', titleJa: '', titleFr: '', proposals: [], uploaderVotes: 0, likes: 1, comments: [],
-    },
-    {
-      room: '3', file: 'sample-5.jpg', author: 'Hugo', titleJa: '森の小道', titleFr: 'Le sentier de la forêt', tags: ['森'],
-      proposals: [{ ja: '緑のトンネル', fr: 'Tunnel vert', name: 'Mio', votes: 1 }], uploaderVotes: 1, likes: 2, comments: [],
-    },
-    {
-      room: '3', file: 'sample-6.jpg', author: 'Mio', titleJa: '街の灯り', titleFr: '', proposals: [], uploaderVotes: 0, likes: 5,
+      room: '3', file: 'sample-6.jpg', author: 'Mio', titleJa: '街の灯り', titleFr: 'Les lumières de la ville', likes: 5,
       comments: [{ name: 'Chloé', text: 'J’adore cette ambiance.' }],
     },
   ];
@@ -202,16 +182,9 @@
         const created = Date.now() - (SEEDS.length - n++) * 7 * 60_000; // 少しずつ前に投稿されたことにする
         const r = await addImage(file, s.room, { author: s.author, tags: s.tags || [], titleJa: s.titleJa, titleFr: s.titleFr }, { createdAt: created });
         const m = r.rec.meta;
-        let v = 0;
-        for (let i = 0; i < s.uploaderVotes; i++) m.titleVotes[`seed-voter-${v++}`] = 'u';
-        for (const p of s.proposals) {
-          const id = randomId(6);
-          m.proposals.push({ id, ja: p.ja, fr: p.fr, name: p.name, createdAt: created + 60_000, key: null });
-          for (let i = 0; i < p.votes; i++) m.titleVotes[`seed-voter-${v++}`] = id;
-        }
         for (let i = 0; i < s.likes; i++) m.voters.push(`seed-liker-${i}`);
-        for (const c of s.comments) m.comments.push({ id: randomId(6), name: c.name, text: c.text, createdAt: created + 120_000, key: null });
-        r.rec.meta.deleteKey = null; // 見本は誰のものでもない（消せない）
+        s.comments.forEach((c, i) => m.comments.push({ id: randomId(6), name: c.name, text: c.text, createdAt: created + (i + 1) * 60_000, key: null }));
+        m.deleteKey = null; // 見本は誰のものでもない（消せない）
         r.rec.sampleAge = Date.now() - created; // 見本は開くたびに「少し前の投稿」に見せる（24 時間で消えない）
         await save(r.rec);
       } catch {}
@@ -219,6 +192,15 @@
   }
 
   const ready = (async () => {
+    // 初めて開いたとき・見本が新しくなったとき・保存できないブラウザ（一部のプライベートモード）では、見本から始める
+    if (!(await dbp) || !localStorage.getItem(SEEDED_KEY)) {
+      await tx('readwrite', (s) => s.clear());
+      try {
+        localStorage.setItem(SEEDED_KEY, '1');
+      } catch {}
+      await seed();
+      return;
+    }
     const all = (await tx('readonly', (s) => s.getAll())) || [];
     for (const rec of all) {
       if (rec.sampleAge != null) {
@@ -228,13 +210,7 @@
       if (rec.meta.expiresAt > Date.now()) images.set(rec.id, rec);
       else await drop(rec.id);
     }
-    // 保存できないブラウザ（一部のプライベートモード）では、開くたびに見本を入れ直す
-    if (!(await dbp) || !localStorage.getItem(SEEDED_KEY)) {
-      localStorage.setItem(SEEDED_KEY, '1');
-      await seed();
-    }
   })();
-
   // ---------------------------------------------------------------- API（server.js と同じ形で答える）
   const live = (id) => {
     const rec = images.get(id);
@@ -318,33 +294,6 @@
         else if (body?.like === false && i !== -1) m.voters.splice(i, 1);
         await save(rec); // イイネは updatedAt を変えない（本番と同じ）
         return ok({ likes: m.voters.length, liked: m.voters.includes(voter) });
-      }
-      if (method === 'POST' && sub === '/titles') {
-        const ja = oneLine(body?.ja, LIMITS.title);
-        const fr = oneLine(body?.fr, LIMITS.title);
-        if (!ja && !fr) return err(400, 'empty');
-        if (titleCandidates(m).some((c) => sameText(c.ja || '', ja) && sameText(c.fr || '', fr))) return err(409, 'duplicate');
-        if (m.proposals.length >= LIMITS.proposals) return err(409, 'too_many');
-        const key = randomId(18);
-        const pr = { id: randomId(6), ja, fr, name: oneLine(body?.name, LIMITS.author), createdAt: Date.now(), key };
-        m.proposals.push(pr);
-        await touch(rec);
-        return ok({ proposalId: pr.id, titleKey: key, image: publicMeta(m, voter) }, 201);
-      }
-      if ((p = sub.match(/^\/titles\/([\w-]+)\/vote$/)) && method === 'POST') {
-        if (!voter) return err(400, 'voter');
-        if (!titleCandidates(m).some((c) => c.id === p[1])) return err(404, 'not_found');
-        if (body?.vote !== false) m.titleVotes[voter] = p[1];
-        else if (m.titleVotes[voter] === p[1]) delete m.titleVotes[voter];
-        return done();
-      }
-      if ((p = sub.match(/^\/titles\/([\w-]+)$/)) && method === 'DELETE') {
-        const i = m.proposals.findIndex((x) => x.id === p[1]);
-        if (i === -1) return err(404, 'not_found');
-        if (!m.proposals[i].key || h.get('x-title-key') !== m.proposals[i].key) return err(403, 'forbidden');
-        const [gone] = m.proposals.splice(i, 1);
-        for (const [v, pid] of Object.entries(m.titleVotes)) if (pid === gone.id) delete m.titleVotes[v];
-        return done();
       }
       if (method === 'POST' && sub === '/comments') {
         const text = multiLine(body?.text, LIMITS.comment);
@@ -480,11 +429,11 @@
     const band = document.createElement('div');
     band.className = 'demo-band';
     band.innerHTML = `
-      <span><span class="ja" lang="ja"><strong>練習用デモ</strong>　ここに貼った写真は、この端末のブラウザの中だけに保存され、ほかの人には見えません。</span>
-        <span class="fr" lang="fr"><strong>Démo d’entraînement</strong> — les photos restent dans ce navigateur, personne d’autre ne les voit.</span></span>
-      <button type="button">最初の状態に戻す / Réinitialiser</button>`;
+      <span><span class="ja" lang="ja"><strong>練習用デモ</strong>：写真はこの端末にだけ保存されます</span>
+        <span class="fr" lang="fr"><strong>Démo</strong> : les photos restent sur cet appareil</span></span>
+      <button type="button">やり直す / Recommencer</button>`;
     band.querySelector('button').addEventListener('click', () => {
-      if (confirm('デモの写真・タイトル案・コメントをすべて消して、最初の状態に戻しますか？\nEffacer la démo et revenir à l’état initial ?')) window.DEMO.reset();
+      if (confirm('デモを最初の状態に戻しますか？\nRevenir à l’état initial de la démo ?')) window.DEMO.reset();
     });
     document.body.prepend(band);
   });
