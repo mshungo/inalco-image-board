@@ -23,7 +23,8 @@
     .mark { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 12px;
       background: #1d3557; color: #fff; font-weight: 800; }
     h1 { margin: 12px 0 18px; font-size: 19px; line-height: 1.4; }
-    h1 small, .fr { display: block; color: var(--muted); font-size: .85em; font-weight: 500; }
+    h1 small, .fr { display: block; }  /* 日本語とフランス語は同じ大きさ・太さ・色 */
+    h1 small { font-size: 1em; }
     .spin { width: 28px; height: 28px; margin: 0 auto 10px; border: 3px solid color-mix(in srgb, var(--accent) 25%, transparent);
       border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
