@@ -49,6 +49,10 @@ const I18N = {
     adminPwPrompt: 'オーサーのパスワード',
     loginFail: 'ログインできませんでした',
     by: (n) => `by ${n}`,
+    like: 'イイネ',
+    likeFail: 'イイネできませんでした',
+    sortNew: '新着順',
+    sortTop: 'イイネ順',
     err: {
       too_big: (mb) => `ファイルが大きすぎます（上限 ${mb}MB）`,
       not_image: '画像ファイルではないようです',
@@ -100,6 +104,10 @@ const I18N = {
     adminPwPrompt: 'Mot de passe de l’auteur',
     loginFail: 'Échec de la connexion',
     by: (n) => `par ${n}`,
+    like: 'J’aime',
+    likeFail: 'Impossible d’enregistrer le « j’aime »',
+    sortNew: 'Récentes',
+    sortTop: 'Les plus aimées',
     err: {
       too_big: (mb) => `Fichier trop volumineux (max ${mb} Mo)`,
       not_image: 'Ce fichier ne semble pas être une image',
@@ -134,7 +142,20 @@ const state = {
   offset: 0, // サーバー時刻 - 端末時刻
   viewer: -1,
   keys: loadKeys(),
+  voter: loadVoter(),
+  sort: localStorage.getItem('inalco.sort') === 'top' ? 'top' : 'new',
 };
+
+// イイネ用の投票者ID（この端末のブラウザに保存。1人1票の判定に使う）
+function loadVoter() {
+  let v = localStorage.getItem('inalco.voter');
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(v || '')) {
+    const bytes = crypto.getRandomValues(new Uint8Array(18));
+    v = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    localStorage.setItem('inalco.voter', v);
+  }
+  return v;
+}
 
 function loadKeys() {
   try {
@@ -172,7 +193,12 @@ function toast(msg) {
 }
 
 async function api(url, opts) {
-  const res = await fetch(url, opts);
+  let res;
+  try {
+    res = await fetch(url, opts);
+  } catch {
+    return { ok: false, status: 0, data: null }; // 回線が一瞬切れた場合など（次の更新で回復する）
+  }
   let data = null;
   try {
     data = await res.json();
@@ -195,6 +221,8 @@ function applyLang() {
     document.title = `${t('room', state.room)} — ${t('title')}`;
   }
   renderAuthor();
+  paintSort();
+  $('#vLike').title = t('like');
   if (!$('#lobby').hidden) renderLobby();
   if (!$('#board').hidden) renderGrid();
   if (state.viewer >= 0) showViewer(state.viewer);
@@ -268,11 +296,14 @@ function renderLobby() {
 
 // ------------------------------------------------------------ ボード
 async function loadImages() {
-  const r = await api(`/api/rooms/${encodeURIComponent(state.room)}/images`);
+  const r = await api(`/api/rooms/${encodeURIComponent(state.room)}/images`, { headers: { 'X-Voter': state.voter } });
   if (!r.ok) return;
   state.offset = r.data.now - Date.now();
   const openId = state.viewer >= 0 ? state.images[state.viewer]?.id : null;
   state.images = r.data.images;
+  // 自分のイイネを送信中の画像は、画面上の状態を保つ
+  for (const m of state.images) if (pendingLikes.has(m.id)) Object.assign(m, pendingLikes.get(m.id));
+  sortImages();
   renderGrid();
   if (openId) {
     const i = state.images.findIndex((m) => m.id === openId);
@@ -299,10 +330,12 @@ function card(m, i) {
   }
   if (m.animated) b.append(el('span', 'tag', 'GIF'));
   const info = el('div', 'info');
-  info.append(el('span', 'who', m.author ? t('by', m.author) : m.name));
+  const text = el('div', 'meta');
+  text.append(el('span', 'who', m.author ? t('by', m.author) : m.name));
   const left = el('span', 'left', remaining(m));
   left.dataset.id = m.id;
-  info.append(left);
+  text.append(left);
+  info.append(text, likeButton(m));
   li.append(b, info);
   if (canDelete(m)) {
     const del = el('button', 'card-del', '✕');
@@ -319,6 +352,169 @@ function renderGrid() {
   $('#grid').replaceChildren(...state.images.map(card));
   $('#empty').hidden = state.images.length > 0;
   $('#count').textContent = t('count', state.images.length);
+}
+
+// ------------------------------------------------------------ 並べ替え（新着順 / イイネ順）
+function sortImages() {
+  const byNew = (a, b) => b.createdAt - a.createdAt;
+  state.images.sort(state.sort === 'top' ? (a, b) => b.likes - a.likes || byNew(a, b) : byNew);
+}
+
+function paintSort() {
+  for (const b of document.querySelectorAll('[data-sort]')) b.setAttribute('aria-pressed', String(b.dataset.sort === state.sort));
+}
+
+for (const b of document.querySelectorAll('[data-sort]')) {
+  b.addEventListener('click', () => {
+    state.sort = b.dataset.sort;
+    localStorage.setItem('inalco.sort', state.sort);
+    paintSort();
+    sortImages();
+    renderGrid();
+  });
+}
+
+// ------------------------------------------------------------ イイネ
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const HEART_PATH =
+  'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z';
+const HEART_COLORS = ['#ff3b6b', '#ff6b8b', '#ff8fab', '#e11d48', '#ff4d94', '#ffb3c6', '#f43f5e'];
+const pendingLikes = new Map(); // id -> { liked, likes }（送信中）
+
+function heartSvg(cls) {
+  const s = document.createElementNS(SVG_NS, 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('class', cls);
+  s.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', HEART_PATH);
+  s.append(p);
+  return s;
+}
+
+function likeButton(m) {
+  const b = el('button', 'like');
+  b.type = 'button';
+  b.dataset.likeId = m.id;
+  b.append(heartSvg('like-icon'), el('span', 'like-n'));
+  paintLike(b, m);
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleLike(b.dataset.likeId, b);
+  });
+  return b;
+}
+
+function paintLike(b, m) {
+  const n = m.likes || 0;
+  b.setAttribute('aria-pressed', String(Boolean(m.liked)));
+  b.setAttribute('aria-label', `${t('like')} ${n}`);
+  b.title = t('like');
+  b.querySelector('.like-n').textContent = n;
+}
+
+function refreshLikes(id) {
+  const m = state.images.find((x) => x.id === id);
+  if (!m) return;
+  for (const b of document.querySelectorAll(`[data-like-id="${id}"]`)) paintLike(b, m);
+}
+
+function popLike(id) {
+  for (const b of document.querySelectorAll(`[data-like-id="${id}"]`)) {
+    b.classList.remove('pop');
+    void b.offsetWidth; // アニメーションを最初から再生し直す
+    b.classList.add('pop');
+  }
+}
+
+// ハートをひらひら舞い上がらせる。origin は要素か {x, y}
+function burstHearts(origin, { count = 9, size = 22, spread = 46, height = 170 } = {}) {
+  let x;
+  let y;
+  if (origin instanceof Element) {
+    const r = origin.getBoundingClientRect();
+    x = r.left + r.width / 2;
+    y = r.top + r.height / 2;
+  } else {
+    ({ x, y } = origin);
+  }
+  // 「動きを減らす」設定の端末では、数・高さ・揺れを控えめにする（回転なし）
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const layer = $('#hearts');
+  const n = reduce ? Math.min(count, 4) : count;
+  const calm = reduce ? 0.5 : 1;
+  for (let i = 0; i < n; i++) {
+    const s = heartSvg('fly');
+    const st = s.style;
+    st.setProperty('--x', `${x}px`);
+    st.setProperty('--y', `${y}px`);
+    st.setProperty('--s', `${size * (0.55 + Math.random() * 0.8)}px`);
+    st.setProperty('--dx', `${(Math.random() * 2 - 1) * spread * calm}px`);
+    st.setProperty('--h', `${height * calm * (0.65 + Math.random() * 0.7)}px`);
+    st.setProperty('--r', reduce ? '0deg' : `${(Math.random() * 2 - 1) * 38}deg`);
+    st.setProperty('--d', `${1.2 + Math.random() * 1}s`);
+    st.setProperty('--c', HEART_COLORS[Math.floor(Math.random() * HEART_COLORS.length)]);
+    st.animationDelay = `${i === 0 ? 0 : Math.random() * 0.35}s`;
+    s.addEventListener('animationend', () => s.remove());
+    layer.append(s);
+  }
+}
+
+// 画像の上に大きなハートをポンと出す（ダブルタップ用）
+function bigHeart(x, y) {
+  const s = heartSvg('bigheart');
+  s.style.setProperty('--x', `${x}px`);
+  s.style.setProperty('--y', `${y}px`);
+  s.addEventListener('animationend', () => s.remove());
+  $('#hearts').append(s);
+}
+
+// force: true ならイイネするだけ（取り消さない）
+async function toggleLike(id, origin, { force = false } = {}) {
+  const m = state.images.find((x) => x.id === id);
+  if (!m || pendingLikes.has(id)) return;
+  const want = force ? true : !m.liked;
+  if (want && origin) burstHearts(origin);
+  if (want === Boolean(m.liked)) return;
+
+  const prev = { liked: m.liked, likes: m.likes };
+  const next = { liked: want, likes: Math.max(0, (m.likes || 0) + (want ? 1 : -1)) };
+  Object.assign(m, next);
+  pendingLikes.set(id, next);
+  refreshLikes(id);
+  if (want) popLike(id);
+
+  let result = prev;
+  try {
+    const r = await api(`/api/images/${id}/like`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Voter': state.voter },
+      body: JSON.stringify({ like: want }),
+    });
+    if (r.ok) result = { liked: r.data.liked, likes: r.data.likes };
+    else if (r.status !== 404) toast(t('likeFail'));
+  } catch {
+    toast(t('likeFail'));
+  }
+  pendingLikes.delete(id);
+  const cur = state.images.find((x) => x.id === id);
+  if (cur) Object.assign(cur, result);
+  refreshLikes(id);
+}
+
+// 他の人のイイネ（リアルタイム通知）
+function onRemoteLike({ id, likes }) {
+  const m = state.images.find((x) => x.id === id);
+  if (!m || pendingLikes.has(id) || m.likes === likes) return;
+  const more = likes > m.likes;
+  m.likes = likes;
+  refreshLikes(id);
+  if (!more) return;
+  // 画面に見えているボタンからだけ、小さくハートを出す
+  for (const b of document.querySelectorAll(`[data-like-id="${id}"]`)) {
+    const r = b.getBoundingClientRect();
+    if (r.width && r.bottom > 0 && r.top < innerHeight) burstHearts(b, { count: 3, size: 16, height: 110, spread: 24 });
+  }
 }
 
 function tick() {
@@ -596,6 +792,8 @@ function showViewer(i) {
     dl.textContent = t('downloadWebp');
   }
   $('#vDelete').hidden = !canDelete(m);
+  $('#vLike').dataset.likeId = m.id;
+  paintLike($('#vLike'), m);
   $('#vPrev').hidden = i <= 0;
   $('#vNext').hidden = i >= state.images.length - 1;
 }
@@ -634,6 +832,21 @@ $('#vCopy').addEventListener('click', async () => {
   }
 });
 $('#vDelete').addEventListener('click', () => deleteImage(state.images[state.viewer]));
+$('#vLike').addEventListener('click', (e) => toggleLike(e.currentTarget.dataset.likeId, e.currentTarget));
+
+// 画像をダブルクリック / ダブルタップでイイネ
+let lastGesture = 0;
+function likeByGesture(x, y) {
+  const now = Date.now();
+  if (now - lastGesture < 600) return; // タップとダブルクリックの二重発火を防ぐ
+  lastGesture = now;
+  const m = state.images[state.viewer];
+  if (!m) return;
+  bigHeart(x, y);
+  burstHearts({ x, y }, { count: 14, size: 28, spread: 90, height: 240 });
+  toggleLike(m.id, null, { force: true });
+}
+$('#vImg').addEventListener('dblclick', (e) => likeByGesture(e.clientX, e.clientY));
 
 document.addEventListener('keydown', (e) => {
   if (viewer.hidden) return;
@@ -647,11 +860,23 @@ let touchX = null;
 viewer.addEventListener('touchstart', (e) => {
   touchX = e.touches.length === 1 ? e.touches[0].clientX : null;
 }, { passive: true });
+let lastTap = { t: 0, x: 0, y: 0 };
 viewer.addEventListener('touchend', (e) => {
   if (touchX == null) return;
-  const dx = e.changedTouches[0].clientX - touchX;
+  const touch = e.changedTouches[0];
+  const dx = touch.clientX - touchX;
   touchX = null;
-  if (Math.abs(dx) > 60) step(dx < 0 ? 1 : -1);
+  if (Math.abs(dx) > 60) return step(dx < 0 ? 1 : -1);
+  // ダブルタップ判定（画像の上で、短い間隔・近い位置）
+  if (e.target.id !== 'vImg') return;
+  const now = Date.now();
+  if (now - lastTap.t < 320 && Math.hypot(touch.clientX - lastTap.x, touch.clientY - lastTap.y) < 40) {
+    e.preventDefault();
+    lastTap.t = 0;
+    likeByGesture(touch.clientX, touch.clientY);
+  } else {
+    lastTap = { t: now, x: touch.clientX, y: touch.clientY };
+  }
 });
 
 window.addEventListener('popstate', () => {
@@ -671,6 +896,11 @@ function listen() {
   if ('EventSource' in window) {
     const es = new EventSource(`/api/rooms/${encodeURIComponent(state.room)}/events`);
     es.addEventListener('change', refresh);
+    es.addEventListener('like', (e) => {
+      try {
+        onRemoteLike(JSON.parse(e.data));
+      } catch {}
+    });
   }
   setInterval(loadImages, 60_000); // 念のための定期更新
   document.addEventListener('visibilitychange', () => {
@@ -680,7 +910,8 @@ function listen() {
 
 // ------------------------------------------------------------ 起動
 async function main() {
-  state.config = (await api('/api/config')).data;
+  // サーバーにつながるまで数秒おきに再試行
+  while (!(state.config = (await api('/api/config')).data)) await new Promise((r) => setTimeout(r, 3000));
   await loadMe();
   $('#pwField').hidden = !state.config.uploadPasswordRequired;
 

@@ -275,7 +275,8 @@ h1 { font-size: clamp(22px, 4vw, 30px); margin: 0 0 4px; line-height: 1.3; }
   font-size: 11px;
   font-weight: 700;
 }
-.info { display: flex; flex-direction: column; padding: 8px 10px 10px; font-size: 13px; line-height: 1.35; }
+.info { display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 10px; font-size: 13px; line-height: 1.35; }
+.meta { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .left { color: var(--muted); font-size: 12px; }
 .card-del {
@@ -292,6 +293,101 @@ h1 { font-size: clamp(22px, 4vw, 30px); margin: 0 0 4px; line-height: 1.3; }
   font-size: 14px;
 }
 .card-del:hover { background: var(--danger); }
+
+/* ---------- 並べ替え */
+.sort { display: flex; margin-left: auto; border: 1px solid var(--line); border-radius: 999px; padding: 2px; background: var(--surface); }
+.sort button {
+  border: 0;
+  background: none;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sort button[aria-pressed="true"] { background: var(--heart-soft); color: var(--heart); font-weight: 600; }
+
+/* ---------- イイネ */
+:root { --heart: #e11d48; --heart-soft: #ffe4ea; }
+@media (prefers-color-scheme: dark) {
+  :root { --heart: #ff5c8a; --heart-soft: #3a1622; }
+}
+.like {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  min-width: 36px;
+  padding: 4px 10px 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  transition: color .15s, border-color .15s, background .15s;
+}
+.like:hover { color: var(--heart); border-color: var(--heart); }
+.like-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; overflow: visible; }
+.like[aria-pressed="true"] { color: var(--heart); border-color: var(--heart); background: var(--heart-soft); }
+.like[aria-pressed="true"] .like-icon { fill: currentColor; }
+.like.pop .like-icon { animation: like-pop .45s cubic-bezier(.2, 1.8, .4, 1); }
+@keyframes like-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.5); }
+  100% { transform: scale(1); }
+}
+.viewer .like { min-height: 42px; background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .18); color: #f1f3f7; }
+.viewer .like[aria-pressed="true"] { color: #ff5c8a; border-color: #ff5c8a; background: rgba(255, 92, 138, .15); }
+.viewer .like .like-icon { width: 20px; height: 20px; }
+
+/* ひらひら舞い上がるハート */
+.hearts { position: fixed; inset: 0; z-index: 50; pointer-events: none; overflow: hidden; }
+.fly {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--s);
+  height: var(--s);
+  margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
+  fill: var(--c);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .15));
+  animation: heart-flutter var(--d) ease-out both;
+  will-change: transform, opacity;
+}
+@keyframes heart-flutter {
+  0% { transform: translate(var(--x), var(--y)) scale(.2) rotate(0deg); opacity: 0; }
+  12% { transform: translate(var(--x), calc(var(--y) - 14px)) scale(1.05) rotate(0deg); opacity: 1; }
+  35% { transform: translate(calc(var(--x) + var(--dx)), calc(var(--y) - var(--h) * .38)) scale(1) rotate(var(--r)); }
+  60% { transform: translate(calc(var(--x) - var(--dx) * .7), calc(var(--y) - var(--h) * .68)) scale(.95) rotate(calc(var(--r) * -1)); opacity: .95; }
+  82% { transform: translate(calc(var(--x) + var(--dx) * .45), calc(var(--y) - var(--h) * .88)) scale(.9) rotate(calc(var(--r) * .6)); opacity: .6; }
+  100% { transform: translate(calc(var(--x) - var(--dx) * .2), calc(var(--y) - var(--h))) scale(.8) rotate(0deg); opacity: 0; }
+}
+.bigheart {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 120px;
+  height: 120px;
+  margin: -60px 0 0 -60px;
+  fill: #ff3b6b;
+  filter: drop-shadow(0 4px 18px rgba(255, 59, 107, .55));
+  animation: big-heart 1.2s ease-out both;
+}
+@keyframes big-heart {
+  0% { transform: translate(var(--x), var(--y)) scale(0); opacity: 0; }
+  14% { transform: translate(var(--x), var(--y)) scale(1.2); opacity: 1; }
+  26% { transform: translate(var(--x), var(--y)) scale(.92); opacity: 1; }
+  36% { transform: translate(var(--x), var(--y)) scale(1); opacity: 1; }
+  62% { transform: translate(var(--x), calc(var(--y) - 6px)) scale(1); opacity: 1; }
+  100% { transform: translate(var(--x), calc(var(--y) - 50px)) scale(1.12); opacity: 0; }
+}
 
 /* ---------- フッター */
 .foot {

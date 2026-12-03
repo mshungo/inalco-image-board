@@ -62,9 +62,29 @@ const safeEqual = (a, b) => crypto.timingSafeEqual(sha256(a), sha256(b));
 const dirOf = (id) => path.join(config.dataDir, id);
 const isLive = (m) => m.expiresAt > Date.now();
 
-function publicMeta(m) {
-  const { deleteKeyHash, ...rest } = m;
-  return rest;
+// voter: 閲覧者の投票者IDのハッシュ（その人がイイネ済みかを返すため）
+function publicMeta(m, voter = null) {
+  const { deleteKeyHash, voters = [], ...rest } = m;
+  return { ...rest, likes: voters.length, liked: Boolean(voter && voters.includes(voter)) };
+}
+
+// 端末ごとのランダムな投票者ID（ブラウザが保存）を受け取り、ハッシュにして使う
+function voterOf(req) {
+  const v = String(req.get('x-voter') || '');
+  return /^[A-Za-z0-9_-]{16,64}$/.test(v) ? sha256(`voter:${v}`).toString('hex').slice(0, 32) : null;
+}
+
+// 同じ画像の meta.json への書き込みが重ならないよう順番に行う
+const metaWrites = new Map();
+function saveMeta(m) {
+  const p = (metaWrites.get(m.id) || Promise.resolve())
+    .then(() => fs.writeFile(path.join(dirOf(m.id), 'meta.json'), JSON.stringify(m)))
+    .catch(() => {}); // 書き込み中に削除された場合など
+  metaWrites.set(m.id, p);
+  p.finally(() => {
+    if (metaWrites.get(m.id) === p) metaWrites.delete(m.id);
+  });
+  return p;
 }
 
 function getLive(id) {
@@ -92,6 +112,7 @@ async function loadExisting() {
     try {
       const meta = JSON.parse(await fs.readFile(path.join(dirOf(e.name), 'meta.json'), 'utf8'));
       if (meta.id !== e.name) throw new Error('id mismatch');
+      if (!Array.isArray(meta.voters)) meta.voters = [];
       images.set(meta.id, meta);
     } catch {
       await fs.rm(dirOf(e.name), { recursive: true, force: true });
@@ -291,6 +312,7 @@ async function processFile(file, room, author) {
       expiresAt: now + TTL_MS,
       diskBytes,
       deleteKeyHash: sha256(deleteKey).toString('hex'),
+      voters: [],
     };
     await fs.writeFile(path.join(dir, 'meta.json'), JSON.stringify(meta));
     images.set(id, meta);
@@ -337,14 +359,19 @@ const listeners = new Map(); // room -> Set<res>
 function notifyRoom(room) {
   for (const res of listeners.get(room) || []) res.write('event: change\ndata: {}\n\n');
 }
+// イイネは一覧を読み直さず、数だけを送る
+function notifyLike(m) {
+  const data = JSON.stringify({ id: m.id, likes: m.voters.length });
+  for (const res of listeners.get(m.room) || []) res.write(`event: like\ndata: ${data}\n\n`);
+}
 
 // ---------------------------------------------------------------- アクセス制限
 const hits = new Map();
-function rateOk(ip) {
+function rateOk(key, limit = config.maxFilesPerHour) {
   const now = Date.now();
-  let h = hits.get(ip);
-  if (!h || h.reset < now) hits.set(ip, (h = { count: 0, reset: now + 3600_000 }));
-  if (h.count >= config.maxFilesPerHour) return false;
+  let h = hits.get(key);
+  if (!h || h.reset < now) hits.set(key, (h = { count: 0, reset: now + 3600_000 }));
+  if (h.count >= limit) return false;
   h.count++;
   return true;
 }
@@ -385,7 +412,8 @@ app.use((req, res, next) => {
 });
 
 const indexHtml = path.join(__dirname, 'public', 'index.html');
-app.use(express.static(path.join(__dirname, 'public'), { index: false, maxAge: '1h' }));
+// 更新したときに古い JS/CSS が残らないよう、毎回 ETag で新しさを確認させる
+app.use(express.static(path.join(__dirname, 'public'), { index: false, setHeaders: (res) => res.set('Cache-Control', 'no-cache') }));
 app.get(['/', '/r/:room', '/r/:room/i/:id'], (req, res) => res.set('Cache-Control', 'no-cache').sendFile(indexHtml));
 
 app.get('/api/config', (req, res) => {
@@ -411,10 +439,11 @@ app.get('/api/rooms', (req, res) => {
 });
 
 app.get('/api/rooms/:room/images', roomParam, (req, res) => {
+  const voter = voterOf(req);
   const list = [...images.values()]
     .filter((m) => m.room === req.params.room && isLive(m))
     .sort((a, b) => b.createdAt - a.createdAt)
-    .map(publicMeta);
+    .map((m) => publicMeta(m, voter));
   res.set('Cache-Control', 'no-store').json({ images: list, now: Date.now() });
 });
 
@@ -439,7 +468,7 @@ const upload = multer({
 }).single('file');
 
 app.post('/api/rooms/:room/upload', roomParam, checkUploadPassword, (req, res) => {
-  if (!rateOk(req.ip)) return res.status(429).json({ error: 'rate' });
+  if (!rateOk(`upload:${req.ip}`)) return res.status(429).json({ error: 'rate' });
   upload(req, res, async (err) => {
     const f = req.file;
     try {
@@ -464,7 +493,31 @@ app.post('/api/rooms/:room/upload', roomParam, checkUploadPassword, (req, res) =
 app.get('/api/images/:id', (req, res) => {
   const m = getLive(req.params.id);
   if (!m) return res.status(404).json({ error: 'not_found' });
-  res.set('Cache-Control', 'no-store').json({ image: publicMeta(m), now: Date.now() });
+  res.set('Cache-Control', 'no-store').json({ image: publicMeta(m, voterOf(req)), now: Date.now() });
+});
+
+// イイネ（1人1票。{ like: false } で取り消し）
+app.post('/api/images/:id/like', express.json({ limit: '1kb' }), async (req, res) => {
+  const m = getLive(req.params.id);
+  if (!m) return res.status(404).json({ error: 'not_found' });
+  const voter = voterOf(req);
+  if (!voter) return res.status(400).json({ error: 'voter' });
+  if (!rateOk(`like:${req.ip}`, 1200)) return res.status(429).json({ error: 'rate' });
+  const want = req.body?.like !== false;
+  const i = m.voters.indexOf(voter);
+  let changed = false;
+  if (want && i === -1 && m.voters.length < 20000) {
+    m.voters.push(voter);
+    changed = true;
+  } else if (!want && i !== -1) {
+    m.voters.splice(i, 1);
+    changed = true;
+  }
+  if (changed) {
+    await saveMeta(m);
+    notifyLike(m);
+  }
+  res.json({ likes: m.voters.length, liked: m.voters.includes(voter) });
 });
 
 // 削除できるのは、アップロードした本人（削除キーを持つ端末）とオーサーだけ
