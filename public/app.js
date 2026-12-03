@@ -23,12 +23,8 @@ const I18N = {
   room: (r) => [`ルーム ${r}`, `Salle ${r}`],
   count: (n) => [`${n} 枚`, `${n} image${n > 1 ? 's' : ''}`],
   ttlNote: (h) => [`画像は ${h} 時間後に自動で消えます`, `Les images disparaissent automatiquement après ${h} h`],
-  dropTitle: ['ここに画像をドラッグ＆ドロップ', 'Glissez-déposez vos images ici'],
-  mobilePick: ['写真を選ぶ・撮る', 'Choisir ou prendre une photo'],
-  dropHint: ['クリックで選択・Ctrl+V で貼り付け', 'Cliquez pour choisir · Ctrl+V pour coller'],
+  addPhotos: ['写真を追加', 'Ajouter des photos'],
   dropNow: ['ドロップしてアップロード', 'Déposez pour envoyer'],
-  formats: ['HEIC・JPEG・PNG・GIF・WebP・RAW など、どの形式でもOK', 'Tous les formats : HEIC, JPEG, PNG, GIF, WebP, RAW…'],
-  pasteBtn: ['クリップボードから貼り付け', 'Coller depuis le presse-papiers'],
   uploadPw: ['アップロード用パスワード', 'Mot de passe d’envoi'],
   back: ['ルーム一覧へ', 'Toutes les salles'],
   empty: ['まだ画像はありません。最初の1枚をどうぞ！', 'Aucune image pour l’instant. Partagez la première !'],
@@ -53,7 +49,6 @@ const I18N = {
   deleted: ['削除しました', 'Image supprimée'],
   notFound: ['この画像は見つかりません（期限切れか削除済み）', 'Image introuvable (expirée ou supprimée)'],
   noRoom: ['このルームはありません', 'Cette salle n’existe pas'],
-  noClipboardImage: ['クリップボードに画像がありません', 'Aucune image dans le presse-papiers'],
   authorLogin: ['オーサーとしてログイン', 'Connexion auteur'],
   logout: ['ログアウト', 'Déconnexion'],
   authorBadge: (l) => [`オーサー: ${l}`, `Auteur : ${l}`],
@@ -75,49 +70,21 @@ const I18N = {
   deviceError: ['ログインに失敗しました。もう一度お試しください', 'Échec de la connexion. Veuillez réessayer'],
   like: ['イイネ', 'J’aime'],
   likeFail: ['イイネできませんでした', 'Impossible d’enregistrer le « j’aime »'],
-  confirmTitle: ['これでいいですか？', 'Est-ce que c’est bon ?'],
-  confirmCount: (n) => [`${n} 枚の画像をアップロードします`, `${n} image${n > 1 ? 's' : ''} à envoyer`],
-  editTitle: ['画像の情報を編集', 'Modifier les informations'],
+  confirmCount: (n) => [`${n} 枚をアップロード`, `Envoyer ${n} image${n > 1 ? 's' : ''}`],
   yourName: ['お名前', 'Votre nom'],
-  // 作品のタイトル（美術館のプレート）
+  // 作品のタイトル（美術館のプレート）。1 枚に 1 つ。みんなで話して決め、投稿した人が入れる
   untitled: ['無題', 'Sans titre'],
-  provTitle: ['仮タイトル', 'Titre provisoire'],
-  provTitleHint: [
-    '写真に仮タイトルを付けてください（日本語・フランス語）。みんなの案と投票で、最終的なタイトルが決まります',
-    'Donnez un titre provisoire à chaque photo (japonais et français). Le titre final sera choisi par vote parmi les propositions',
-  ],
+  addTitle: ['タイトルを入れる', 'Ajouter le titre'],
   titleJaPh: ['日本語のタイトル', 'Titre en japonais'],
   titleFrPh: ['フランス語のタイトル', 'Titre en français'],
-  proposals: ['タイトル案', 'Propositions de titre'],
-  proposalCount: (n) => [`案 ${n}`, `${n} proposition${n > 1 ? 's' : ''}`],
-  voteHint: [
-    'いちばん票が多い案が作品のタイトルになります。投票は1枚につき1人1票（別の案に移せます）',
-    'Le titre le plus voté devient le titre de l’œuvre. Une voix par personne et par photo (modifiable)',
-  ],
-  vote: ['投票', 'Voter'],
-  myVote: ['投票済み', 'Mon vote'],
-  votes: (n) => [`${n} 票`, `${n} voix`],
-  leading: ['いまのタイトル', 'Titre actuel'],
-  byUploader: ['投稿者の仮タイトル', 'titre provisoire de l’auteur·e'],
-  propose: ['案を出す', 'Proposer'],
-  proposeHint: ['日本語とフランス語、片方だけでもOK', 'En japonais, en français, ou les deux'],
-  proposeFail: ['案を出せませんでした', 'Impossible d’envoyer la proposition'],
-  proposeEmpty: ['日本語かフランス語でタイトル案を書いてください', 'Écrivez une proposition en japonais ou en français'],
-  duplicate: ['同じ案がもうあります。そちらに投票してください', 'Cette proposition existe déjà : votez pour elle'],
-  confirmDelProposal: ['このタイトル案を削除しますか？', 'Supprimer cette proposition ?'],
-  voteFail: ['投票できませんでした', 'Impossible d’enregistrer le vote'],
-  photoBy: (n) => [`写真: ${n}`, `Photo : ${n}`],
-  optional: ['任意', 'facultatif'],
   tags: ['タグ', 'Tags'],
-  tagsHint: ['# かカンマで区切る・8個まで', 'séparés par # ou virgules, 8 max'],
-  yesUpload: ['はい、アップロード', 'Oui, envoyer'],
+  yesUpload: ['アップロード', 'Envoyer'],
   cancel: ['やめる', 'Annuler'],
   save: ['保存', 'Enregistrer'],
   saved: ['保存しました', 'Enregistré'],
   saveFail: ['保存できませんでした', 'Échec de l’enregistrement'],
   removeFile: ['外す', 'Retirer'],
   comments: ['コメント', 'Commentaires'],
-  noComments: ['まだコメントはありません', 'Pas encore de commentaire'],
   commentPh: ['コメントを書く…', 'Écrire un commentaire…'],
   namePh: ['お名前（任意）', 'Nom (facultatif)'],
   send: ['送信', 'Envoyer'],
@@ -167,7 +134,6 @@ const state = {
   viewerId: null,
   keys: loadStore('inalco.keys'), // 自分がアップロードした画像の削除・編集キー
   ckeys: loadStore('inalco.ckeys'), // 自分が書いたコメントの削除キー
-  tkeys: loadStore('inalco.tkeys'), // 自分が出したタイトル案の削除キー
   voter: loadVoter(),
   sort: localStorage.getItem('inalco.sort') === 'top' ? 'top' : 'new',
   tag: null, // タグでの絞り込み
@@ -273,10 +239,7 @@ function tagChip(tag, onClick) {
 // ------------------------------------------------------------ 画面の文言
 function applyTexts() {
   for (const n of document.querySelectorAll('[data-i18n]')) bi(n, n.dataset.i18n);
-  if (state.config) {
-    bi($('#ttlNote'), 'ttlNote', state.config.ttlHours);
-    bi($('#lobbyNote'), 'ttlNote', state.config.ttlHours);
-  }
+  if (state.config) bi($('#ttlNote'), 'ttlNote', state.config.ttlHours);
   if (state.room) {
     bi($('#roomTitle'), 'room', state.room);
     document.title = `${t('room', state.room)} — INALCO`;
@@ -284,9 +247,6 @@ function applyTexts() {
   $('#fTags').placeholder = '#夕日 #音楽 #café';
   $('#cText').placeholder = t('commentPh');
   $('#cName').placeholder = t('namePh');
-  $('#pJa').placeholder = t('titleJaPh');
-  $('#pFr').placeholder = t('titleFrPh');
-  $('#pName').placeholder = t('namePh');
   $('#vLike').title = t('like');
   $('#vCopy').title = t('copy');
   $('#vDelete').title = t('del');
@@ -472,14 +432,14 @@ async function fetchImages() {
 const hasTag = (m, tag) => (m.tags || []).some((x) => x.toLowerCase() === tag.toLowerCase());
 const visibleImages = () => (state.tag ? state.images.filter((m) => hasTag(m, state.tag)) : state.images);
 
-// 作品のタイトル（いちばん票が多い案）。まだなければ「無題 / Sans titre」
-const titleText = (m) => (m.title ? [m.title.ja, m.title.fr].filter(Boolean).join(' / ') : '');
+// 作品のタイトル（1 枚に 1 つ）。まだなければ「無題 / Sans titre」
+const hasTitle = (m) => Boolean(m.titleJa || m.titleFr);
+const titleText = (m) => [m.titleJa, m.titleFr].filter(Boolean).join(' / ');
 function plaqueTitle(m, node) {
-  const tt = m.title;
   node.replaceChildren();
-  if (tt && (tt.ja || tt.fr)) {
-    if (tt.ja) node.append(el('span', 'p-ja', tt.ja));
-    if (tt.fr) node.append(el('span', 'p-fr', tt.fr));
+  if (hasTitle(m)) {
+    if (m.titleJa) node.append(el('span', 'p-ja', m.titleJa));
+    if (m.titleFr) node.append(el('span', 'p-fr', m.titleFr));
   } else {
     const [ja, fr] = pair('untitled');
     node.append(el('span', 'p-ja untitled', ja), el('span', 'p-fr untitled', fr));
@@ -531,17 +491,12 @@ function card(m) {
     plaque.append(chips);
   }
   const actions = el('div', 'p-actions');
-  const pc = el('button', 'ccount');
-  pc.type = 'button';
-  pc.title = t('proposals');
-  pc.append(iconSvg('M5 5h14M12 5v14M8 19h8'), el('span', null, String(m.proposals?.length || 0)));
-  pc.addEventListener('click', () => openViewer(m.id, true, 'title'));
   const cc = el('button', 'ccount');
   cc.type = 'button';
   cc.title = t('comments');
   cc.append(iconSvg('M4 5h16v11H8l-4 4z'), el('span', null, String(m.comments?.length || 0)));
   cc.addEventListener('click', () => openViewer(m.id, true, 'comment'));
-  actions.append(pc, cc, likeButton(m));
+  actions.append(cc, likeButton(m));
   plaque.append(actions);
   li.append(plaque);
 
@@ -826,7 +781,7 @@ function renderPreviews() {
     ul.replaceChildren(li);
     return;
   }
-  bi($('#infoCount'), 'confirmCount', info.files.length);
+  bi($('#infoTitle'), 'confirmCount', info.files.length);
   ul.replaceChildren(
     ...info.files.map((f, i) => {
       const li = el('li', 'pv-row');
@@ -852,11 +807,8 @@ function renderPreviews() {
         else renderPreviews();
       });
       pv.append(x);
-      const fields = titleFields(i);
-      const cap = el('span', 'pv-name', f.name);
-      cap.title = `${f.name} (${fmtSize(f.size)})`;
-      fields.prepend(cap);
-      li.append(pv, fields);
+      pv.title = `${f.name} (${fmtSize(f.size)})`;
+      li.append(pv, titleFields(i));
       return li;
     }),
   );
@@ -872,9 +824,7 @@ function openUploadDialog(files) {
     return;
   }
   info = { mode: 'upload', files: [...files], titles: files.map(() => ({ ja: '', fr: '' })), urls: [], id: null };
-  bi($('#infoTitle'), 'confirmTitle');
   bi($('#infoOk'), 'yesUpload');
-  $('#infoCount').hidden = false;
   $('#fName').value = myName();
   $('#fTags').value = '';
   renderTagChips();
@@ -885,9 +835,8 @@ function openUploadDialog(files) {
 function openEditDialog(m) {
   if (infoDlg.open) return;
   info = { mode: 'edit', files: [], titles: [{ ja: m.titleJa || '', fr: m.titleFr || '' }], urls: [], id: m.id };
-  bi($('#infoTitle'), 'editTitle');
+  bi($('#infoTitle'), hasTitle(m) ? 'edit' : 'addTitle');
   bi($('#infoOk'), 'save');
-  $('#infoCount').hidden = true;
   $('#fName').value = m.author || '';
   $('#fTags').value = (m.tags || []).map((x) => `#${x}`).join(' ');
   renderTagChips();
@@ -1141,38 +1090,18 @@ function setupUpload() {
     e.preventDefault();
     addFiles(files.map(namedPaste));
   });
-
-  // スマホ向け：クリップボードの画像を読むボタン
-  if (navigator.clipboard?.read) {
-    const btn = $('#pasteBtn');
-    btn.hidden = false;
-    btn.addEventListener('click', async () => {
-      try {
-        const files = [];
-        for (const item of await navigator.clipboard.read()) {
-          const type = item.types.find((x) => x.startsWith('image/'));
-          if (type) files.push(namedPaste(new File([await item.getType(type)], '', { type })));
-        }
-        if (files.length) addFiles(files);
-        else toast(t('noClipboardImage'));
-      } catch {
-        toast(t('noClipboardImage'));
-      }
-    });
-  }
 }
 
-// ------------------------------------------------------------ ビューア（画像・なぜチル？・タグ・コメント）
+// ------------------------------------------------------------ ビューア（画像・タイトル・タグ・コメント）
 const viewer = $('#viewer');
 const roomPath = () => `${BASE}/r/${encodeURIComponent(state.room)}`;
 
-// focus: 'comment' ならコメント欄へ、'title' ならタイトル案の欄へ
+// focus: 'comment' ならコメント欄へ
 function openViewer(id, push = true, focus = null) {
   if (!byId(id)) return;
   if (push) history.pushState({ id }, '', `${roomPath()}/i/${id}`);
   showViewer(id);
   if (focus === 'comment') setTimeout(() => $('#cText').focus(), 50);
-  if (focus === 'title') setTimeout(() => $('.v-proposals').scrollIntoView({ block: 'start' }), 50);
 }
 
 function showViewer(id) {
@@ -1218,9 +1147,6 @@ function showViewer(id) {
   if (changed) {
     $('#cText').value = '';
     $('#cName').value = myName();
-    $('#pJa').value = '';
-    $('#pFr').value = '';
-    $('#pName').value = myName();
     $('.v-panel').scrollTop = 0;
   }
   renderPanel(m);
@@ -1229,57 +1155,17 @@ function showViewer(id) {
 function renderPanel(m) {
   $('#vName').textContent = titleText(m) || t('untitled');
   // 作品プレート
-  const plaque = $('#vPlaque');
-  plaque.replaceChildren(plaqueTitle(m, el('p', 'p-title')));
-  if (m.title) {
-    const note = el('p', 'p-note');
-    note.textContent = `${t('votes', m.title.votes)}${m.title.uploader ? ` · ${t('byUploader')}` : ''}`;
-    plaque.append(note);
-  }
-  $('#vAuthor').textContent = t('photoBy', authorLabel(m.author));
-  const parts = [];
-  if (m.width) parts.push(`${m.width}×${m.height}`);
-  parts.push(fmtSize(m.size), remaining(m).short);
-  $('#vInfo').textContent = parts.join(' · ');
+  $('#vPlaque').replaceChildren(plaqueTitle(m, el('p', 'p-title')));
+  $('#vAuthor').textContent = authorLabel(m.author);
+  $('#vInfo').textContent = remaining(m).short;
+  // 投稿した人（とオーサー）だけ: タイトルがまだなら「タイトルを入れる」、あれば「編集」
   $('#vEdit').hidden = !canEdit(m);
+  bi($('#vEdit'), hasTitle(m) ? 'edit' : 'addTitle');
+  $('#vEdit').classList.toggle('primary', !hasTitle(m));
   $('#vTags').replaceChildren(...(m.tags || []).map((tag) => tagChip(tag, setTagFilter)));
-
-  // タイトル案: 票の多い順（同数なら先に出た順）
-  const props = [...(m.proposals || [])].sort((a, b) => b.votes - a.votes);
-  $('#vPCount').textContent = props.length ? `(${props.length})` : '';
-  $('#vProposals').replaceChildren(
-    ...props.map((p) => {
-      const li = el('li', 'proposal');
-      if (m.title?.id === p.id) li.classList.add('leading');
-      const text = el('div', 'pr-text');
-      if (p.ja) text.append(el('span', 'p-ja', p.ja));
-      if (p.fr) text.append(el('span', 'p-fr', p.fr));
-      const who = el('span', 'pr-who');
-      who.textContent = p.uploader ? `${t('provTitle')} · ${authorLabel(p.name)}` : authorLabel(p.name);
-      if (m.title?.id === p.id) who.prepend(el('strong', 'pr-lead', `★ ${t('leading')} · `));
-      text.append(who);
-      const vb = el('button', 'vote');
-      vb.type = 'button';
-      const mine = m.myTitleVote === p.id;
-      vb.setAttribute('aria-pressed', String(mine));
-      vb.title = mine ? t('myVote') : t('vote');
-      vb.append(el('span', 'v-n', String(p.votes)), el('span', 'v-l', mine ? '✓' : '+1'));
-      vb.addEventListener('click', () => voteTitle(m, p));
-      li.append(text, vb);
-      if (!p.uploader && (state.me.admin || state.tkeys[p.id])) {
-        const x = el('button', 'c-del', '✕');
-        x.type = 'button';
-        x.title = t('del');
-        x.addEventListener('click', () => deleteProposal(m, p));
-        li.append(x);
-      }
-      return li;
-    }),
-  );
 
   const comments = m.comments || [];
   $('#vCount').textContent = comments.length ? `(${comments.length})` : '';
-  $('#vNoComments').hidden = comments.length > 0;
   $('#vComments').replaceChildren(
     ...comments.map((c) => {
       const li = el('li', 'comment');
@@ -1327,60 +1213,6 @@ $('#commentForm').addEventListener('submit', async (e) => {
   const list = $('#vComments');
   list.lastElementChild?.scrollIntoView({ block: 'nearest' });
 });
-
-// ---- タイトル案を出す・投票する・消す
-$('#proposalForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const id = state.viewerId;
-  if (!id) return;
-  const ja = $('#pJa').value.trim();
-  const fr = $('#pFr').value.trim();
-  if (!ja && !fr) return toast(t('proposeEmpty'));
-  const name = $('#pName').value.trim();
-  setMyName(name);
-  const btn = $('#proposalForm button[type="submit"]');
-  btn.disabled = true;
-  const r = await api(`/api/images/${id}/titles`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Voter': state.voter },
-    body: JSON.stringify({ ja, fr, name }),
-  });
-  btn.disabled = false;
-  if (!r.ok) {
-    const e2 = r.data?.error;
-    return toast(e2 === 'duplicate' ? t('duplicate') : e2 === 'rate' ? errText('rate') : t('proposeFail'));
-  }
-  const m = byId(id);
-  state.tkeys[r.data.proposalId] = { key: r.data.titleKey, exp: m?.expiresAt ?? Date.now() + 86400_000 };
-  saveStore('inalco.tkeys', state.tkeys);
-  $('#pJa').value = '';
-  $('#pFr').value = '';
-  document.activeElement?.blur();
-  applyServerImage(r.data.image);
-});
-
-async function voteTitle(m, p) {
-  const want = m.myTitleVote !== p.id;
-  const r = await api(`/api/images/${m.id}/titles/${encodeURIComponent(p.id)}/vote`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Voter': state.voter },
-    body: JSON.stringify({ vote: want }),
-  });
-  if (!r.ok) return toast(r.data?.error === 'rate' ? errText('rate') : t('voteFail'));
-  applyServerImage(r.data.image);
-}
-
-async function deleteProposal(m, p) {
-  if (!confirm(pair('confirmDelProposal').join('\n'))) return;
-  const headers = {};
-  if (state.tkeys[p.id]) headers['X-Title-Key'] = state.tkeys[p.id].key;
-  const r = await api(`/api/images/${m.id}/titles/${encodeURIComponent(p.id)}`, { method: 'DELETE', headers });
-  if (!r.ok && r.status !== 404) return toast(errText(r.data?.error || 'forbidden'));
-  delete state.tkeys[p.id];
-  saveStore('inalco.tkeys', state.tkeys);
-  if (r.ok) applyServerImage(r.data.image);
-  else loadImages();
-}
 
 // Enter で送信、Shift+Enter で改行（日本語入力の変換中は送信しない）
 $('#cText').addEventListener('keydown', (e) => {
