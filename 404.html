@@ -67,9 +67,12 @@
       for (const s of ['wait', 'offline']) $(s).hidden = s !== id;
     }
 
-    // ボードが動いているか確かめる（止まっていると DNS かネットワークのエラーになる）
+    // ボードが動いているか確かめる。止まっていると DNS のエラーか、Cloudflare のエラーページ
+    // （ボード自身の返事ではないので読み取れない）になる
     function reachable(url) {
-      const check = fetch(url + '/api/config', { mode: 'no-cors', cache: 'no-store' }).then(() => true, () => false);
+      const check = fetch(url + '/api/config', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => Boolean(j && 'ttlHours' in j), () => false);
       const timeout = new Promise((r) => setTimeout(() => r(null), 8000));
       return Promise.race([check, timeout]);
     }
