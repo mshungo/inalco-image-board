@@ -7,7 +7,9 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "demo:build": "node tools/demo.mjs build",
+    "demo:publish": "node tools/demo.mjs publish"
   },
   "engines": {
     "node": ">=20"

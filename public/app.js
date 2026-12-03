@@ -11,6 +11,12 @@ const el = (tag, cls, text) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pad2 = (n) => String(n).padStart(2, '0');
 
+// 練習用デモ（GitHub Pages の /demo/）では、ページの場所が /…/demo/ の下になり、
+// 画像はブラウザの中のデモ用サーバー（demo-backend.js）が持つ。ふだんは BASE = ''
+const BASE = (document.documentElement.dataset.base || '').replace(/\/+$/, '');
+const fileUrl = (id, kind) => window.DEMO?.fileUrl(id, kind) ?? `/f/${id}/${kind}`;
+const pagePath = () => (location.pathname.startsWith(BASE) ? location.pathname.slice(BASE.length) || '/' : location.pathname);
+
 // ------------------------------------------------------------ 文言（日本語・フランス語）
 const I18N = {
   lead: ['ルームを選んでください', 'Choisissez votre salle'],
@@ -393,7 +399,7 @@ function renderLobby() {
   $('#rooms').replaceChildren(
     ...state.config.rooms.map((id, i) => {
       const a = el('a', `room-card c${i % 6}`);
-      a.href = `/r/${encodeURIComponent(id)}`;
+      a.href = `${BASE}/r/${encodeURIComponent(id)}`;
       a.append(el('span', 'room-num', id), bi(el('span', 'room-name bi-block'), 'room', id), bi(el('span', 'room-count'), 'count', lobbyCounts[id] ?? 0));
       return a;
     }),
@@ -499,7 +505,7 @@ function card(m) {
       img.width = m.width;
       img.height = m.height;
     }
-    img.src = `/f/${m.id}/thumb`;
+    img.src = fileUrl(m.id, 'thumb');
     slot.append(img);
   } else {
     slot.append(el('div', 'framed ph', (m.ext || '?').toUpperCase()));
@@ -812,7 +818,7 @@ function renderPreviews() {
     const pv = el('div', 'pv');
     if (m?.hasPreview) {
       const img = el('img');
-      img.src = `/f/${m.id}/thumb`;
+      img.src = fileUrl(m.id, 'thumb');
       img.alt = '';
       pv.append(img);
     } else pv.append(el('div', 'ph', (m?.ext || '?').toUpperCase()));
@@ -1158,7 +1164,7 @@ function setupUpload() {
 
 // ------------------------------------------------------------ ビューア（画像・なぜチル？・タグ・コメント）
 const viewer = $('#viewer');
-const roomPath = () => `/r/${encodeURIComponent(state.room)}`;
+const roomPath = () => `${BASE}/r/${encodeURIComponent(state.room)}`;
 
 // focus: 'comment' ならコメント欄へ、'title' ならタイトル案の欄へ
 function openViewer(id, push = true, focus = null) {
@@ -1183,7 +1189,7 @@ function showViewer(id) {
     ph.hidden = true;
     if (img.dataset.id !== m.id) {
       img.removeAttribute('src');
-      img.src = `/f/${m.id}/display`;
+      img.src = fileUrl(m.id, 'display');
       img.dataset.id = m.id;
     }
     img.alt = titleText(m) || m.name;
@@ -1194,11 +1200,11 @@ function showViewer(id) {
   }
   const dl = $('#vDownload');
   if (m.hasOriginal) {
-    dl.href = `/f/${m.id}/original`;
+    dl.href = fileUrl(m.id, 'original');
     dl.download = m.name;
     bi(dl, 'download');
   } else {
-    dl.href = `/f/${m.id}/display`;
+    dl.href = fileUrl(m.id, 'display');
     dl.download = `${m.name.replace(/\.[^.]+$/, '')}.webp`;
     bi(dl, 'downloadWebp');
   }
@@ -1530,7 +1536,7 @@ async function main() {
   await loadMe();
   $('#pwField').hidden = !state.config.uploadPasswordRequired;
 
-  const m = location.pathname.match(/^\/r\/([^/]+)(?:\/i\/([A-Za-z0-9_-]{12}))?\/?$/);
+  const m = pagePath().match(/^\/r\/([^/]+)(?:\/i\/([A-Za-z0-9_-]{12}))?\/?$/);
   const room = m && decodeURIComponent(m[1]);
 
   if (!room || !state.config.rooms.includes(room)) {

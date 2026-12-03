@@ -154,6 +154,18 @@ Quick Tunnel の URL は起動のたびに変わるので、**変わらない入
 
 > 起動し直した場合、それまでにアップロードした画像を本人が編集・削除する鍵は、前の URL のブラウザに残ったままになります（オーサーは引き続き削除できます）。交流会の前に一度起動して、終わるまで止めないのがいちばん確実です。
 
+#### 練習用デモ（PC のサーバーなしで動く）
+
+**https://mshungo.github.io/inalco-image-board/demo/** で、本番と同じ画面を使って練習できます（入口リンクの `demo/`）。
+
+- 画面は `public/` の本番そのもの。サーバーの代わりに `demo/demo-backend.js` がブラウザの中で同じ API を真似します
+- 貼った写真・タイトル案・投票・コメントは**その端末のブラウザ（IndexedDB）にだけ**保存され、ほかの人には見えません。だれでも気軽に試せます
+- 最初から各ルームに見本の絵（図形で描いたもの）が 2 枚ずつ入っています。上の帯の「最初の状態に戻す」でやり直せます
+- 本番のボードが止まっているときの入口ページにも、デモへのリンクが出ます
+
+画面や `demo/demo-backend.js` を直したら、**`publish-demo.cmd` をダブルクリック**すると組み立て直して公開します（`gh` と `.env` の `ENTRANCE_REPO` を使います）。
+手元で組み立てるだけなら `npm run demo:build`（`demo-dist/` にできます）。
+
 ### C. Docker
 
 ```powershell
@@ -174,11 +186,14 @@ docker run -p 3000:3000 -v inalco-data:/app/data -e TRUST_PROXY=1 inalco-board
 | 対応する画像形式・変換方法 | `server.js` の `normalize()` |
 | 保存期間 | 環境変数 `TTL_HOURS` |
 | 入口リンクのページ | `entrance/index.html`（反映は `setup-entrance.cmd`） |
+| 練習用デモ（見本の絵・帯の文言・ブラウザ内の API） | `tools/demo.mjs`（見本の絵）、`demo/demo-backend.js`（反映は `publish-demo.cmd`） |
 
 ## しくみ
 
 - `server.js` — Express のサーバー。画像は [sharp](https://sharp.pixelplumbing.com/) で WebP に変換し、HEIC は [heic-decode](https://github.com/catdad-experiments/heic-decode) で読み込みます。メタデータは `data/<id>/meta.json` に保存し、1分ごとに期限切れを削除します。
 - `public/` — 画面（HTML・CSS・JavaScript。ビルド不要）
+- `demo/`・`tools/demo.mjs` — 練習用デモ（ブラウザの中で動く代わりのサーバーと、組み立て・公開）
+- `entrance/` — 固定の入口リンク（GitHub Pages）
 
 ## ライセンス
 

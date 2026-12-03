@@ -30,6 +30,7 @@
     a { color: var(--accent); word-break: break-all; }
     button { margin-top: 14px; min-height: 44px; padding: 8px 18px; border: 0; border-radius: 10px;
       background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    .demo-note { margin: 18px 0 0; font-size: 14px; color: var(--muted); }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -47,6 +48,8 @@
       <p>ボードは今、開いていません。少し待ってから、もう一度お試しください。
         <span class="fr">Le tableau n’est pas accessible pour le moment. Réessayez dans quelques instants.</span></p>
       <button type="button" class="retry">もう一度 / Réessayer</button>
+      <p class="demo-note">使い方の練習は <a class="demo-link">練習用デモ</a> でどうぞ。
+        <span class="fr">Pour s’entraîner : <a class="demo-link">la démo</a>.</span></p>
     </section>
 
     <p id="manual" hidden>
@@ -100,7 +103,12 @@
     }
 
     for (const b of document.querySelectorAll('.retry')) b.addEventListener('click', go);
-    go();
+    for (const a of document.querySelectorAll('.demo-link')) a.href = ROOT + 'demo/';
+
+    // 練習用デモの中のページ（/demo/r/1 など）を直接開いたときは、デモ本体に ?path= を付けて渡す
+    const demo = rest.match(/^\/demo(\/.+)$/);
+    if (demo) location.replace(ROOT + 'demo/?path=' + encodeURIComponent(demo[1]) + location.hash);
+    else go();
   </script>
 </body>
 </html>
