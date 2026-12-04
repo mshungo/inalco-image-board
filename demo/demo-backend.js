@@ -9,7 +9,7 @@
   const LIMITS = { author: 40, caption: 600, title: 60 };
   const ROOT = new URL('./', document.currentScript.src); // demo/ のフォルダ
   const BASE = (document.documentElement.dataset.base || '').replace(/\/+$/, '');
-  const SEEDED_KEY = 'inalco.demo.v9'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
+  const SEEDED_KEY = 'inalco.demo.v10'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
 
   // GitHub Pages では /demo/r/1 のような場所を直接開けないので、入口のページが ?path=/r/1 を付けて連れてくる
   const q = new URLSearchParams(location.search);
@@ -60,7 +60,7 @@
     };
   }
   // ハート以外の絵文字のリアクション（server.js と同じ）
-  const REACTIONS = ['😍', '😂', '😮', '😢', '👏', '✨'];
+  const REACTIONS = ['🌿', '☕', '🎧', '🌙', '🌊', '✨'];
   function reactionInfo(reactions, voter) {
     const counts = {};
     const mine = [];
@@ -145,15 +145,15 @@
   // （フランス語だけ・日本語だけ・相手の言葉でちょっとチャレンジ、など）。タイトルはみんなで決めて日本語・フランス語の両方
   const SEEDS = [
     {
-      room: '1', file: 'kyoto.jpg', reacts: { '😍': 3, '👏': 1 }, author: 'Sora', titleJa: '夕暮れの塔', titleFr: 'La pagode au crépuscule', likes: 5,
+      room: '1', file: 'kyoto.jpg', reacts: { '🌙': 3, '✨': 1 }, author: 'Sora', titleJa: '夕暮れの塔', titleFr: 'La pagode au crépuscule', likes: 5,
       caption: '京都・東山の夕方。',
     },
     {
-      room: '1', file: 'vinyl.jpg', reacts: { '✨': 2 }, author: 'Hugo', titleJa: '', titleFr: '', likes: 3,
+      room: '1', file: 'vinyl.jpg', reacts: { '🎧': 2, '☕': 1 }, author: 'Hugo', titleJa: '', titleFr: '', likes: 3,
       caption: 'Mon album du moment 🎶',
     },
     {
-      room: '1', file: 'picnic.jpg', reacts: { '😂': 2, '😍': 1 }, author: 'Mio', titleJa: '秋のピクニック', titleFr: 'Pique-nique d’automne', likes: 4,
+      room: '1', file: 'picnic.jpg', reacts: { '🌿': 2, '✨': 1 }, author: 'Mio', titleJa: '秋のピクニック', titleFr: 'Pique-nique d’automne', likes: 4,
       caption: '授業のあと、みんなで公園へ。',
     },
     {
@@ -169,12 +169,12 @@
       caption: 'Mon tout premier CD !',
     },
     {
-      room: '3', file: 'cat.jpg', reacts: { '😍': 4, '😂': 1 }, author: 'Inès', titleJa: 'ひなたぼっこ', titleFr: 'Sieste au soleil', likes: 6,
+      room: '3', file: 'cat.jpg', reacts: { '☕': 3, '🌿': 1 }, author: 'Inès', titleJa: 'ひなたぼっこ', titleFr: 'Sieste au soleil', likes: 6,
       caption: 'Mon chat, toujours à la même place.',
     },
     { room: '3', file: 'headphones.jpg', author: 'Kenta', titleJa: '', titleFr: '', likes: 2, caption: '' },
     {
-      room: '3', file: 'sunset.jpg', reacts: { '😮': 2, '✨': 1 }, author: 'Chloé', titleJa: '凪', titleFr: 'Mer sans vent', likes: 3,
+      room: '3', file: 'sunset.jpg', reacts: { '🌊': 3, '🌙': 1 }, author: 'Chloé', titleJa: '凪', titleFr: 'Mer sans vent', likes: 3,
       caption: 'Vacances d’été 🌊',
     },
   ];

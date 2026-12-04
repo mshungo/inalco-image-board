@@ -80,7 +80,7 @@ function publicMeta(m, voter = null) {
 
 // ハート以外の絵文字のリアクション。1 人が同じ絵文字を押せるのは 1 回（もう一度押すと取り消し）
 // reactions は { 絵文字: [投票者IDのハッシュ…] }。画面には数と、自分が押した絵文字だけを返す
-const REACTIONS = ['😍', '😂', '😮', '😢', '👏', '✨'];
+const REACTIONS = ['🌿', '☕', '🎧', '🌙', '🌊', '✨'];
 function reactionInfo(reactions, voter) {
   const counts = {};
   const mine = [];

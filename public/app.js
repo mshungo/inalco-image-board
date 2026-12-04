@@ -669,25 +669,22 @@ function onRemoteLike({ id, likes }) {
 
 // ------------------------------------------------------------ 絵文字のリアクション（ハートのほかに）
 // 1 人が同じ絵文字を押せるのは 1 回。もう一度押すと取り消し。数が 0 の絵文字は出さない
-const REACTIONS_DEFAULT = ['😍', '😂', '😮', '😢', '👏', '✨'];
+const REACTIONS_DEFAULT = ['🌿', '☕', '🎧', '🌙', '🌊', '✨'];
 const reactionList = () => state.config?.reactions || REACTIONS_DEFAULT;
 const pendingReacts = new Set(); // "id 絵文字"（送信中）
 const reactPending = (id) => [...pendingReacts].some((k) => k.startsWith(`${id} `));
 const reactTotal = (m) => Object.values(m.reactions || {}).reduce((a, n) => a + n, 0);
 const sameReacts = (a, b) => JSON.stringify(a.reactions || {}) === JSON.stringify(b.reactions || {}) && String(a.myReactions || []) === String(b.myReactions || []);
 
-// 「顔＋」のアイコン（絵文字を選ぶボタン）
+// 「きらり＋」のアイコン（絵文字を選ぶボタン）
 function addFaceSvg() {
   const s = document.createElementNS(SVG_NS, 'svg');
   s.setAttribute('viewBox', '0 0 24 24');
   s.setAttribute('class', 'react-add-icon');
   s.setAttribute('aria-hidden', 'true');
   for (const [tag, attrs] of [
-    ['circle', { cx: 10.5, cy: 13, r: 7.5 }],
-    ['path', { d: 'M7.6 15.2c1.6 1.7 4.2 1.7 5.8 0' }],
-    ['circle', { cx: 8, cy: 11.2, r: 0.6, class: 'dot' }],
-    ['circle', { cx: 13, cy: 11.2, r: 0.6, class: 'dot' }],
-    ['path', { d: 'M19.5 2.5v6M16.5 5.5h6' }],
+    ['path', { d: 'M10 5l1.9 5.1L17 12l-5.1 1.9L10 19l-1.9-5.1L3 12l5.1-1.9z', 'stroke-linejoin': 'round' }],
+    ['path', { d: 'M19 2.5v6M16 5.5h6' }],
   ]) {
     const n = document.createElementNS(SVG_NS, tag);
     for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
