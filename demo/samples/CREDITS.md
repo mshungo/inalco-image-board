@@ -9,7 +9,7 @@ Toutes les photos viennent d’Unsplash, sous la licence Unsplash. Les noms, lé
 | --- | --- | --- |
 | kyoto.jpg | https://unsplash.com/photos/SlIl9eZjWUc | Roméo A. |
 | vinyl.jpg | https://unsplash.com/photos/KA1WM_yQGF8 | Jakob Rosen |
-| lawn.jpg | https://unsplash.com/photos/5-10s_Tpx84 | Howz Nguyen |
+| picnic.jpg | https://unsplash.com/photos/PIaLE0E-0Fs | Vitaly Gariev |
 | tea.jpg | https://unsplash.com/photos/A825YVS4TRE | Nadiia Shuran |
 | rain.jpg | https://unsplash.com/photos/-96kMUn5TG4 | Lucius Hunter |
 | cd.jpg | https://unsplash.com/photos/_LyLGhy2UMw | Phil Hearing |

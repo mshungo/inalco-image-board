@@ -9,7 +9,7 @@
   const LIMITS = { author: 40, caption: 600, comment: 300, comments: 300, title: 60 };
   const ROOT = new URL('./', document.currentScript.src); // demo/ のフォルダ
   const BASE = (document.documentElement.dataset.base || '').replace(/\/+$/, '');
-  const SEEDED_KEY = 'inalco.demo.v5'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
+  const SEEDED_KEY = 'inalco.demo.v6'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
 
   // GitHub Pages では /demo/r/1 のような場所を直接開けないので、入口のページが ?path=/r/1 を付けて連れてくる
   const q = new URLSearchParams(location.search);
@@ -150,8 +150,8 @@
       ],
     },
     {
-      room: '1', file: 'lawn.jpg', author: 'Mio', titleJa: '芝生の昼休み', titleFr: 'Pause sur la pelouse', likes: 4,
-      caption: '授業のあいだ、芝生で音楽を聴く友だち。\nEntre deux cours, une amie écoute de la musique sur la pelouse.',
+      room: '1', file: 'picnic.jpg', author: 'Mio', titleJa: '秋のピクニック', titleFr: 'Pique-nique d’automne', likes: 4,
+      caption: '授業のあと、公園でピクニック。ギターに合わせてみんなで歌いました。\nAprès les cours, pique-nique au parc : on a chanté ensemble avec la guitare.',
       comments: [{ name: 'Inès', text: 'Ça donne envie de faire pareil ☀️' }],
     },
     {
