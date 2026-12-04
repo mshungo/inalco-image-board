@@ -68,8 +68,8 @@ const isLive = (m) => m.expiresAt > Date.now();
 
 // voter: 閲覧者の投票者IDのハッシュ（その人がイイネ済みかを返すため）
 function publicMeta(m, voter = null) {
-  // proposals / titleVotes は以前の版（タイトル案と投票）の名残。出さない
-  const { deleteKeyHash, voters = [], comments = [], proposals, titleVotes, ...rest } = m;
+  // proposals / titleVotes / tags は以前の版（タイトル案と投票・タグ）の名残。出さない
+  const { deleteKeyHash, voters = [], comments = [], proposals, titleVotes, tags, ...rest } = m;
   return {
     ...rest,
     likes: voters.length,
@@ -78,7 +78,7 @@ function publicMeta(m, voter = null) {
   };
 }
 
-// ---------------------------------------------------------------- 入力の整形（名前・説明・タグ・コメント）
+// ---------------------------------------------------------------- 入力の整形（名前・説明・コメント）
 const oneLine = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 const multiLine = (s, max) =>
   String(s ?? '')
@@ -87,23 +87,6 @@ const multiLine = (s, max) =>
     .replace(/\n{3,}/g, '\n\n')
     .trim()
     .slice(0, max);
-
-// タグ: 配列か文字列。「#」かカンマがあればそれで区切り、なければ空白で区切る。8個まで・1つ24文字まで
-function parseTags(v) {
-  let parts;
-  if (Array.isArray(v)) parts = v;
-  else {
-    const s = String(v ?? '');
-    parts = /[#,、，]/.test(s) ? s.split(/[#,、，\n]+/) : s.split(/\s+/);
-  }
-  const out = [];
-  for (const p of parts) {
-    const tag = oneLine(String(p).replace(/^[#＃]+/, ''), 24);
-    if (tag && !out.some((o) => o.toLowerCase() === tag.toLowerCase())) out.push(tag);
-    if (out.length >= 8) break;
-  }
-  return out;
-}
 
 const LIMITS = { author: 40, caption: 600, comment: 300, comments: 300, title: 60 };
 
@@ -159,7 +142,6 @@ async function loadExisting() {
       if (meta.id !== e.name) throw new Error('id mismatch');
       if (!Array.isArray(meta.voters)) meta.voters = [];
       if (!Array.isArray(meta.comments)) meta.comments = [];
-      if (!Array.isArray(meta.tags)) meta.tags = [];
       meta.caption ??= '';
       meta.titleJa ??= '';
       meta.titleFr ??= '';
@@ -301,7 +283,7 @@ function limiter(max) {
 }
 const processLimit = limiter(2);
 
-async function processFile(file, room, { author, caption, tags, titleJa, titleFr }) {
+async function processFile(file, room, { author, caption, titleJa, titleFr }) {
   const buf = await fs.readFile(file.path);
   const name = fixName(file.originalname);
   const ext = extOf(name);
@@ -353,7 +335,6 @@ async function processFile(file, room, { author, caption, tags, titleJa, titleFr
       ext,
       author,
       caption,
-      tags,
       titleJa, // 作品のタイトル（みんなで話して決め、投稿した人が入れる）
       titleFr,
       size: buf.length,
@@ -542,14 +523,9 @@ app.post('/api/rooms/:room/upload', roomParam, checkUploadPassword, (req, res) =
       }
       if (!f) return res.status(400).json({ error: 'no_file' });
       if (totalBytes() + f.size * 1.5 > config.maxTotalMb * MB) return res.status(507).json({ error: 'full' });
-      let tags = req.body?.tags;
-      try {
-        tags = JSON.parse(tags);
-      } catch {} // JSON でなければ文字列のまま区切る
       const info = {
         author: oneLine(req.body?.author, LIMITS.author),
         caption: multiLine(req.body?.caption, LIMITS.caption),
-        tags: parseTags(tags),
         titleJa: oneLine(req.body?.titleJa, LIMITS.title),
         titleFr: oneLine(req.body?.titleFr, LIMITS.title),
       };
@@ -603,7 +579,7 @@ app.delete('/api/images/:id', async (req, res) => {
   res.status(204).end();
 });
 
-// 名前・タイトル・タグの編集（アップロードした本人とオーサーだけ）
+// 名前・タイトルの編集（アップロードした本人とオーサーだけ）
 app.patch('/api/images/:id', express.json({ limit: '16kb' }), async (req, res) => {
   const m = getLive(req.params.id);
   if (!m) return res.status(404).json({ error: 'not_found' });
@@ -611,7 +587,6 @@ app.patch('/api/images/:id', express.json({ limit: '16kb' }), async (req, res) =
   const b = req.body || {};
   if ('author' in b) m.author = oneLine(b.author, LIMITS.author);
   if ('caption' in b) m.caption = multiLine(b.caption, LIMITS.caption);
-  if ('tags' in b) m.tags = parseTags(b.tags);
   if ('titleJa' in b) m.titleJa = oneLine(b.titleJa, LIMITS.title);
   if ('titleFr' in b) m.titleFr = oneLine(b.titleFr, LIMITS.title);
   m.updatedAt = Date.now();

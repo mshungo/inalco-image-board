@@ -30,8 +30,6 @@ const I18N = {
   empty: ['まだ画像はありません。最初の1枚をどうぞ！', 'Aucune image pour l’instant. Partagez la première !'],
   sortNew: ['新着順', 'Récentes'],
   sortTop: ['イイネ順', 'Les plus aimées'],
-  tagFilter: (tag) => [`タグ「${tag}」の画像`, `Images avec le tag « ${tag} »`],
-  clearFilter: ['すべて表示', 'Tout afficher'],
   uploading: (p) => [`アップロード中 ${p}%`, `Envoi ${p} %`],
   converting: ['変換中…', 'Conversion…'],
   done: ['完了', 'Terminé'],
@@ -77,7 +75,6 @@ const I18N = {
   addTitle: ['タイトルを入れる', 'Ajouter le titre'],
   titleJaPh: ['日本語のタイトル', 'Titre en japonais'],
   titleFrPh: ['フランス語のタイトル', 'Titre en français'],
-  tags: ['タグ', 'Tags'],
   yesUpload: ['アップロード', 'Envoyer'],
   cancel: ['やめる', 'Annuler'],
   save: ['保存', 'Enregistrer'],
@@ -136,7 +133,6 @@ const state = {
   ckeys: loadStore('inalco.ckeys'), // 自分が書いたコメントの削除キー
   voter: loadVoter(),
   sort: localStorage.getItem('inalco.sort') === 'top' ? 'top' : 'new',
-  tag: null, // タグでの絞り込み
 };
 
 function loadStore(name) {
@@ -212,30 +208,6 @@ async function api(url, opts) {
   return { ok: res.ok, status: res.status, data };
 }
 
-// タグの区切り方（サーバーと同じ）:「#」かカンマがあればそれで、なければ空白で
-function parseTags(s) {
-  const parts = /[#＃,、，]/.test(s) ? s.split(/[#＃,、，\n]+/) : s.split(/\s+/);
-  const out = [];
-  for (const p of parts) {
-    const tag = p.replace(/\s+/g, ' ').trim().slice(0, 24);
-    if (tag && !out.some((o) => o.toLowerCase() === tag.toLowerCase())) out.push(tag);
-    if (out.length >= 8) break;
-  }
-  return out;
-}
-
-function tagChip(tag, onClick) {
-  const c = el(onClick ? 'button' : 'span', 'chip', `#${tag}`);
-  if (onClick) {
-    c.type = 'button';
-    c.addEventListener('click', (e) => {
-      e.stopPropagation();
-      onClick(tag);
-    });
-  }
-  return c;
-}
-
 // ------------------------------------------------------------ 画面の文言
 function applyTexts() {
   for (const n of document.querySelectorAll('[data-i18n]')) bi(n, n.dataset.i18n);
@@ -244,7 +216,6 @@ function applyTexts() {
     bi($('#roomTitle'), 'room', state.room);
     document.title = `${t('room', state.room)} — INALCO`;
   }
-  $('#fTags').placeholder = '#夕日 #音楽 #café';
   $('#cText').placeholder = t('commentPh');
   $('#cName').placeholder = t('namePh');
   $('#vLike').title = t('like');
@@ -396,13 +367,11 @@ async function fetchImages() {
   // 画像の顔ぶれが同じなら、変わったカードだけ書き換える（画面がちらつかない）
   const cur = new Map(state.images.map((m) => [m.id, m]));
   if (rendered && fresh.length === state.images.length && fresh.every((m) => cur.has(m.id))) {
-    let needGrid = false;
     for (const m of fresh) {
       const old = cur.get(m.id);
       if (m.updatedAt !== old.updatedAt) {
         Object.assign(old, m, pendingLikes.get(m.id) || {});
-        if (state.tag) needGrid = true;
-        else replaceCard(old);
+        replaceCard(old);
         if (state.viewerId === m.id) renderPanel(old);
         continue;
       }
@@ -413,7 +382,6 @@ async function fetchImages() {
       }
       if (old.likes !== m.likes) onRemoteLike({ id: m.id, likes: m.likes });
     }
-    if (needGrid) renderGrid();
     return;
   }
 
@@ -429,8 +397,7 @@ async function fetchImages() {
   }
 }
 
-const hasTag = (m, tag) => (m.tags || []).some((x) => x.toLowerCase() === tag.toLowerCase());
-const visibleImages = () => (state.tag ? state.images.filter((m) => hasTag(m, state.tag)) : state.images);
+const visibleImages = () => state.images;
 
 // 作品のタイトル（1 枚に 1 つ）。まだなければ「無題 / Sans titre」
 const hasTitle = (m) => Boolean(m.titleJa || m.titleFr);
@@ -484,12 +451,6 @@ function card(m) {
   left.title = rem.long;
   by.append(left);
   plaque.append(by);
-  if (m.tags?.length) {
-    const chips = el('div', 'chips');
-    for (const tag of m.tags.slice(0, 3)) chips.append(tagChip(tag, setTagFilter));
-    if (m.tags.length > 3) chips.append(el('span', 'chip more', `+${m.tags.length - 3}`));
-    plaque.append(chips);
-  }
   const actions = el('div', 'p-actions');
   const cc = el('button', 'ccount');
   cc.type = 'button';
@@ -532,20 +493,7 @@ function renderGrid() {
   $('#grid').replaceChildren(...list.map(card));
   $('#empty').hidden = list.length > 0;
   bi($('#count'), 'count', state.images.length);
-  $('#filterBar').hidden = !state.tag;
-  if (state.tag) bi($('#filterText'), 'tagFilter', state.tag);
 }
-
-function setTagFilter(tag) {
-  state.tag = tag;
-  if (state.viewerId) closeViewer();
-  renderGrid();
-  $('#filterBar').scrollIntoView({ block: 'nearest' });
-}
-$('#filterClear').addEventListener('click', () => {
-  state.tag = null;
-  renderGrid();
-});
 
 function tick() {
   if (state.images.some((m) => m.expiresAt <= serverNow())) {
@@ -740,12 +688,6 @@ function onRemoteLike({ id, likes }) {
 const infoDlg = $('#infoDlg');
 let info = { mode: null, files: [], titles: [], urls: [], id: null };
 
-function renderTagChips() {
-  const tags = parseTags($('#fTags').value);
-  $('#fTagChips').replaceChildren(...tags.map((tag) => tagChip(tag)));
-}
-$('#fTags').addEventListener('input', renderTagChips);
-
 // 1 枚ごとの行: 左にプレビュー、右に仮タイトル（日本語・フランス語）の欄
 function titleFields(i) {
   const box = el('div', 'pv-fields');
@@ -826,8 +768,6 @@ function openUploadDialog(files) {
   info = { mode: 'upload', files: [...files], titles: files.map(() => ({ ja: '', fr: '' })), urls: [], id: null };
   bi($('#infoOk'), 'yesUpload');
   $('#fName').value = myName();
-  $('#fTags').value = '';
-  renderTagChips();
   renderPreviews();
   infoDlg.showModal();
 }
@@ -838,8 +778,6 @@ function openEditDialog(m) {
   bi($('#infoTitle'), hasTitle(m) ? 'edit' : 'addTitle');
   bi($('#infoOk'), 'save');
   $('#fName').value = m.author || '';
-  $('#fTags').value = (m.tags || []).map((x) => `#${x}`).join(' ');
-  renderTagChips();
   renderPreviews();
   infoDlg.showModal();
 }
@@ -855,7 +793,6 @@ $('#infoForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const fields = {
     author: $('#fName').value.trim(),
-    tags: parseTags($('#fTags').value),
   };
   setMyName(fields.author);
   const titles = info.titles.map((x) => ({ titleJa: x.ja.trim(), titleFr: x.fr.trim() }));
@@ -884,8 +821,7 @@ function applyServerImage(img) {
   const m = byId(img.id);
   if (!m) return;
   Object.assign(m, img, pendingLikes.get(img.id) || {});
-  if (state.tag) renderGrid();
-  else replaceCard(m);
+  replaceCard(m);
   if (state.viewerId === m.id) renderPanel(m);
 }
 
@@ -956,7 +892,6 @@ function uploadOne(item) {
     fd.append('author', item.fields.author);
     fd.append('titleJa', item.fields.titleJa || '');
     fd.append('titleFr', item.fields.titleFr || '');
-    fd.append('tags', JSON.stringify(item.fields.tags));
     fd.append('file', item.file, item.file.name);
     xhr.open('POST', `/api/rooms/${encodeURIComponent(state.room)}/upload`);
     const pw = $('#pwInput').value;
@@ -1162,7 +1097,6 @@ function renderPanel(m) {
   $('#vEdit').hidden = !canEdit(m);
   bi($('#vEdit'), hasTitle(m) ? 'edit' : 'addTitle');
   $('#vEdit').classList.toggle('primary', !hasTitle(m));
-  $('#vTags').replaceChildren(...(m.tags || []).map((tag) => tagChip(tag, setTagFilter)));
 
   const comments = m.comments || [];
   $('#vCount').textContent = comments.length ? `(${comments.length})` : '';
