@@ -19,15 +19,15 @@ const pagePath = () => (location.pathname.startsWith(BASE) ? location.pathname.s
 
 // ------------------------------------------------------------ 文言（日本語・フランス語）
 const I18N = {
-  lead: ['展示室を選んでください', 'Choisissez une salle'],
-  room: (r) => [`展示室 ${r}`, `Salle ${r}`],
-  count: (n) => [`${n} 点`, `${n} œuvre${n > 1 ? 's' : ''}`],
-  ttlNote: (h) => [`展示は ${h} 時間で自動的に終わります`, `L’exposition se termine automatiquement après ${h} h`],
-  addPhotos: ['写真を展示する', 'Exposer des photos'],
+  lead: ['ルームを選んでください', 'Choisissez votre salle'],
+  room: (r) => [`ルーム ${r}`, `Salle ${r}`],
+  count: (n) => [`${n} 枚`, `${n} image${n > 1 ? 's' : ''}`],
+  ttlNote: (h) => [`画像は ${h} 時間後に自動で消えます`, `Les images disparaissent automatiquement après ${h} h`],
+  addPhotos: ['写真を追加', 'Ajouter des photos'],
   dropNow: ['ドロップしてアップロード', 'Déposez pour envoyer'],
   uploadPw: ['アップロード用パスワード', 'Mot de passe d’envoi'],
-  back: ['展示室の一覧', 'Toutes les salles'],
-  empty: ['まだ作品はありません。最初の1点をどうぞ', 'Aucune œuvre pour l’instant. Exposez la première'],
+  back: ['ルーム一覧へ', 'Toutes les salles'],
+  empty: ['まだ画像はありません。最初の1枚をどうぞ！', 'Aucune image pour l’instant. Partagez la première !'],
   sortNew: ['新着順', 'Récentes'],
   sortTop: ['イイネ順', 'Les plus aimées'],
   uploading: (p) => [`アップロード中 ${p}%`, `Envoi ${p} %`],
@@ -46,7 +46,7 @@ const I18N = {
   confirmDel: ['この画像を削除しますか？（元に戻せません）', 'Supprimer cette image ? (irréversible)'],
   deleted: ['削除しました', 'Image supprimée'],
   notFound: ['この画像は見つかりません（期限切れか削除済み）', 'Image introuvable (expirée ou supprimée)'],
-  noRoom: ['この展示室はありません', 'Cette salle n’existe pas'],
+  noRoom: ['このルームはありません', 'Cette salle n’existe pas'],
   authorLogin: ['オーサーとしてログイン', 'Connexion auteur'],
   logout: ['ログアウト', 'Déconnexion'],
   authorBadge: (l) => [`オーサー: ${l}`, `Auteur : ${l}`],
@@ -68,18 +68,18 @@ const I18N = {
   deviceError: ['ログインに失敗しました。もう一度お試しください', 'Échec de la connexion. Veuillez réessayer'],
   like: ['イイネ', 'J’aime'],
   likeFail: ['イイネできませんでした', 'Impossible d’enregistrer le « j’aime »'],
-  confirmCount: (n) => [`${n} 点を展示する`, `Exposer ${n} œuvre${n > 1 ? 's' : ''}`],
+  confirmCount: (n) => [`${n} 枚をアップロード`, `Envoyer ${n} image${n > 1 ? 's' : ''}`],
   yourName: ['お名前', 'Votre nom'],
-  // 作品のタイトル（美術館の解説プレート）。1 点に 1 つ。その場のみんなで話して決め、誰でも入れ直せる
+  // 画像のタイトル。1 枚に 1 つ。その場のみんなで話して決め、誰でも入れ直せる
   untitled: ['無題', 'Sans titre'],
   setTitle: ['タイトルを決める', 'Choisir le titre'],
   changeTitle: ['タイトルを変える', 'Modifier le titre'],
   titleJaPh: ['日本語', 'japonais'],
   titleFrPh: ['フランス語', 'français'],
-  // キャプション（作品の説明）。投稿した人が書く
+  // キャプション（画像の説明）。アップロードした人が書く
   captionPh: ['キャプション（任意）', 'Légende (facultatif)'],
   addCaption: ['キャプションを書く', 'Écrire la légende'],
-  yesUpload: ['展示する', 'Exposer'],
+  yesUpload: ['アップロード', 'Envoyer'],
   cancel: ['やめる', 'Annuler'],
   save: ['保存', 'Enregistrer'],
   saved: ['保存しました', 'Enregistré'],
@@ -100,7 +100,7 @@ const I18N = {
     process: ['画像の変換に失敗しました', 'Échec de la conversion de l’image'],
     upload: ['アップロードに失敗しました', 'Échec de l’envoi'],
     no_file: ['ファイルを読み込めませんでした。もう一度選び直してください', 'Fichier illisible, choisissez-le à nouveau'],
-    room: ['この展示室は見つかりません', 'Salle introuvable'],
+    room: ['このルームは見つかりません', 'Salle introuvable'],
     network: ['通信エラーです', 'Erreur réseau'],
     forbidden: ['これができるのはアップロードした人とオーサーだけです', 'Réservé à la personne qui a envoyé l’image et à l’auteur'],
   },
@@ -405,7 +405,7 @@ async function fetchImages() {
 
 const visibleImages = () => state.images;
 
-// 作品のタイトル（1 枚に 1 つ）。まだなければ「無題 / Sans titre」
+// 画像のタイトル（1 枚に 1 つ）。まだなければ「無題 / Sans titre」
 const hasTitle = (m) => Boolean(m.titleJa || m.titleFr);
 const titleText = (m) => [m.titleJa, m.titleFr].filter(Boolean).join(' / ');
 function plaqueTitle(m, node) {
@@ -695,7 +695,7 @@ function onRemoteLike({ id, likes }) {
 const infoDlg = $('#infoDlg');
 let info = { mode: null, files: [], captions: [], urls: [], id: null };
 
-// 1 枚ごとの行: 左にプレビュー、右にキャプションの欄（タイトルは展示してからみんなで決める）
+// 1 枚ごとの行: 左にプレビュー、右にキャプションの欄（タイトルはアップロードしてからみんなで決める）
 function captionField(i) {
   const box = el('div', 'pv-fields');
   const ta = el('textarea');
