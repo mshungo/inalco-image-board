@@ -69,12 +69,27 @@ const isLive = (m) => m.expiresAt > Date.now();
 // voter: 閲覧者の投票者IDのハッシュ（その人がイイネ済みかを返すため）
 function publicMeta(m, voter = null) {
   // proposals / titleVotes / tags / comments は以前の版（タイトル案と投票・タグ・コメント）の名残。出さない
-  const { deleteKeyHash, voters = [], comments, proposals, titleVotes, tags, ...rest } = m;
+  const { deleteKeyHash, voters = [], reactions = {}, comments, proposals, titleVotes, tags, ...rest } = m;
   return {
     ...rest,
     likes: voters.length,
     liked: Boolean(voter && voters.includes(voter)),
+    ...reactionInfo(reactions, voter),
   };
+}
+
+// ハート以外の絵文字のリアクション。1 人が同じ絵文字を押せるのは 1 回（もう一度押すと取り消し）
+// reactions は { 絵文字: [投票者IDのハッシュ…] }。画面には数と、自分が押した絵文字だけを返す
+const REACTIONS = ['😍', '😂', '😮', '😢', '👏', '✨'];
+function reactionInfo(reactions, voter) {
+  const counts = {};
+  const mine = [];
+  for (const e of REACTIONS) {
+    const list = reactions[e] || [];
+    if (list.length) counts[e] = list.length;
+    if (voter && list.includes(voter)) mine.push(e);
+  }
+  return { reactions: counts, myReactions: mine };
 }
 
 // ---------------------------------------------------------------- 入力の整形（名前・タイトル・キャプション）
@@ -140,6 +155,7 @@ async function loadExisting() {
       const meta = JSON.parse(await fs.readFile(path.join(dirOf(e.name), 'meta.json'), 'utf8'));
       if (meta.id !== e.name) throw new Error('id mismatch');
       if (!Array.isArray(meta.voters)) meta.voters = [];
+      if (!meta.reactions || typeof meta.reactions !== 'object') meta.reactions = {};
       meta.caption ??= '';
       meta.titleJa ??= '';
       meta.titleFr ??= '';
@@ -349,6 +365,7 @@ async function processFile(file, room, { author, caption, titleJa, titleFr }) {
       diskBytes,
       deleteKeyHash: sha256(deleteKey).toString('hex'),
       voters: [],
+      reactions: {},
     };
     await fs.writeFile(path.join(dir, 'meta.json'), JSON.stringify(meta));
     images.set(id, meta);
@@ -399,6 +416,12 @@ function notifyRoom(room) {
 function notifyLike(m) {
   const data = JSON.stringify({ id: m.id, likes: m.voters.length });
   for (const res of listeners.get(m.room) || []) res.write(`event: like\ndata: ${data}\n\n`);
+}
+
+// 絵文字のリアクションも、数だけを送る
+function notifyReact(m) {
+  const data = JSON.stringify({ id: m.id, reactions: reactionInfo(m.reactions, null).reactions });
+  for (const res of listeners.get(m.room) || []) res.write(`event: react\ndata: ${data}\n\n`);
 }
 
 // ---------------------------------------------------------------- アクセス制限
@@ -464,6 +487,7 @@ app.get('/api/config', (req, res) => {
     githubLogin,
     passwordLogin: Boolean(config.adminPassword),
     realtime: config.realtime,
+    reactions: REACTIONS,
   });
 });
 
@@ -566,6 +590,34 @@ app.post('/api/images/:id/like', express.json({ limit: '1kb' }), async (req, res
     notifyLike(m);
   }
   res.json({ likes: m.voters.length, liked: m.voters.includes(voter) });
+});
+
+// 絵文字のリアクション（{ emoji, on: false } で取り消し）
+app.post('/api/images/:id/react', express.json({ limit: '1kb' }), async (req, res) => {
+  const m = getLive(req.params.id);
+  if (!m) return res.status(404).json({ error: 'not_found' });
+  const voter = voterOf(req);
+  if (!voter) return res.status(400).json({ error: 'voter' });
+  const emoji = String(req.body?.emoji || '');
+  if (!REACTIONS.includes(emoji)) return res.status(400).json({ error: 'emoji' });
+  if (!rateOk(`like:${req.ip}`, 1200)) return res.status(429).json({ error: 'rate' });
+  const want = req.body?.on !== false;
+  const list = (m.reactions[emoji] ||= []);
+  const i = list.indexOf(voter);
+  let changed = false;
+  if (want && i === -1 && list.length < 20000) {
+    list.push(voter);
+    changed = true;
+  } else if (!want && i !== -1) {
+    list.splice(i, 1);
+    changed = true;
+  }
+  if (!list.length) delete m.reactions[emoji];
+  if (changed) {
+    await saveMeta(m);
+    notifyReact(m);
+  }
+  res.json(reactionInfo(m.reactions, voter));
 });
 
 // 削除できるのは、アップロードした本人（削除キーを持つ端末）とオーサーだけ

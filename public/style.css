@@ -436,7 +436,65 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; }
 .viewer .like[aria-pressed="true"] { color: #ff7a9c; border-color: #ff7a9c; background: rgba(255, 122, 156, .12); }
 .viewer .like .like-icon { width: 20px; height: 20px; }
 
-/* ひらひら舞い上がるハート */
+/* ---------- 絵文字のリアクション（ハートの横） */
+.p-actions { flex-wrap: wrap; }
+.reacts { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px; }
+.react, .react-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 32px;
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+.react-e { font-size: 15px; line-height: 1; }
+.react[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--text); }
+.react:hover, .react-add:hover { color: var(--text); }
+.react-add { min-width: 32px; justify-content: center; padding: 2px 6px; }
+.react-add-icon { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.react-add-icon .dot { fill: currentColor; stroke: none; }
+.viewer .reacts { gap: 6px; }
+.viewer .react, .viewer .react-add { min-height: 42px; padding: 4px 10px; background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .16); color: #eee8de; }
+.viewer .react[aria-pressed="true"] { border-color: #d6b37a; background: rgba(214, 179, 122, .18); }
+.viewer .react-e { font-size: 17px; }
+.viewer .react-add-icon { width: 21px; height: 21px; }
+/* 絵文字を選ぶ小さな窓 */
+.react-picker {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  gap: 2px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 8px 28px -8px rgba(0, 0, 0, .35);
+}
+.react-picker .pick {
+  width: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform .12s, background .12s;
+}
+.react-picker .pick:hover, .react-picker .pick:focus-visible { transform: scale(1.18); background: color-mix(in srgb, var(--accent) 12%, transparent); outline: none; }
+.react-picker .pick[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+@media (max-width: 380px) { .react-picker .pick { width: 38px; height: 38px; font-size: 22px; } }
+
+/* ひらひら舞い上がるハート（と絵文字） */
 .hearts { position: fixed; inset: 0; z-index: 50; pointer-events: none; overflow: hidden; }
 .fly {
   position: absolute;
@@ -450,6 +508,7 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; }
   animation: heart-flutter var(--d) ease-out both;
   will-change: transform, opacity;
 }
+.fly-emoji { display: grid; place-items: center; font-size: var(--s); line-height: 1; }
 @keyframes heart-flutter {
   0% { transform: translate(var(--x), var(--y)) scale(.2) rotate(0deg); opacity: 0; }
   12% { transform: translate(var(--x), calc(var(--y) - 14px)) scale(1.05) rotate(0deg); opacity: 1; }

@@ -69,6 +69,8 @@ const I18N = {
   deviceError: ['ログインに失敗しました。もう一度お試しください', 'Échec de la connexion. Veuillez réessayer'],
   like: ['イイネ', 'J’aime'],
   likeFail: ['イイネできませんでした', 'Impossible d’enregistrer le « j’aime »'],
+  react: ['絵文字を送る', 'Réagir avec un emoji'],
+  reactFail: ['絵文字を送れませんでした', 'Impossible d’envoyer la réaction'],
   confirmCount: (n) => [`${n} 枚をアップロード`, `Envoyer ${n} image${n > 1 ? 's' : ''}`],
   yourName: ['お名前', 'Votre nom'],
   // 画像のタイトル。1 枚に 1 つ。その場のみんなで話して決め、誰でも入れ直せる
@@ -368,6 +370,7 @@ async function fetchImages() {
         if (state.viewerId === m.id) renderPanel(old);
         continue;
       }
+      if (!reactPending(m.id) && !sameReacts(old, m)) onRemoteReact(m);
       if (pendingLikes.has(m.id)) continue;
       if (old.liked !== m.liked) {
         old.liked = m.liked;
@@ -446,7 +449,7 @@ function card(m) {
   by.append(left);
   plaque.append(by);
   const actions = el('div', 'p-actions');
-  actions.append(likeButton(m));
+  actions.append(likeButton(m), reactionBar(m));
   plaque.append(actions);
   li.append(plaque);
 
@@ -506,7 +509,9 @@ async function deleteImage(m) {
 // ------------------------------------------------------------ 並べ替え（新着順 / イイネ順）
 function sortImages() {
   const byNew = (a, b) => b.createdAt - a.createdAt;
-  state.images.sort(state.sort === 'top' ? (a, b) => b.likes - a.likes || byNew(a, b) : byNew);
+  // イイネ順: ハートと絵文字の数を合わせて多い順
+  const score = (m) => (m.likes || 0) + reactTotal(m);
+  state.images.sort(state.sort === 'top' ? (a, b) => score(b) - score(a) || byNew(a, b) : byNew);
 }
 
 function paintSort() {
@@ -659,6 +664,219 @@ function onRemoteLike({ id, likes }) {
   for (const b of document.querySelectorAll(`[data-like-id="${id}"]`)) {
     const r = b.getBoundingClientRect();
     if (r.width && r.bottom > 0 && r.top < innerHeight) burstHearts(b, { count: 3, size: 16, height: 110, spread: 24 });
+  }
+}
+
+// ------------------------------------------------------------ 絵文字のリアクション（ハートのほかに）
+// 1 人が同じ絵文字を押せるのは 1 回。もう一度押すと取り消し。数が 0 の絵文字は出さない
+const REACTIONS_DEFAULT = ['😍', '😂', '😮', '😢', '👏', '✨'];
+const reactionList = () => state.config?.reactions || REACTIONS_DEFAULT;
+const pendingReacts = new Set(); // "id 絵文字"（送信中）
+const reactPending = (id) => [...pendingReacts].some((k) => k.startsWith(`${id} `));
+const reactTotal = (m) => Object.values(m.reactions || {}).reduce((a, n) => a + n, 0);
+const sameReacts = (a, b) => JSON.stringify(a.reactions || {}) === JSON.stringify(b.reactions || {}) && String(a.myReactions || []) === String(b.myReactions || []);
+
+// 「顔＋」のアイコン（絵文字を選ぶボタン）
+function addFaceSvg() {
+  const s = document.createElementNS(SVG_NS, 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('class', 'react-add-icon');
+  s.setAttribute('aria-hidden', 'true');
+  for (const [tag, attrs] of [
+    ['circle', { cx: 10.5, cy: 13, r: 7.5 }],
+    ['path', { d: 'M7.6 15.2c1.6 1.7 4.2 1.7 5.8 0' }],
+    ['circle', { cx: 8, cy: 11.2, r: 0.6, class: 'dot' }],
+    ['circle', { cx: 13, cy: 11.2, r: 0.6, class: 'dot' }],
+    ['path', { d: 'M19.5 2.5v6M16.5 5.5h6' }],
+  ]) {
+    const n = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    s.append(n);
+  }
+  return s;
+}
+
+function reactionBar(m) {
+  const box = el('span', 'reacts');
+  box.dataset.reactId = m.id;
+  paintReacts(box, m);
+  return box;
+}
+
+function paintReacts(box, m) {
+  const counts = m.reactions || {};
+  const mine = new Set(m.myReactions || []);
+  const kids = [];
+  for (const e of reactionList()) {
+    const n = counts[e] || 0;
+    if (!n) continue;
+    const b = el('button', 'react');
+    b.type = 'button';
+    b.dataset.emoji = e;
+    b.setAttribute('aria-pressed', String(mine.has(e)));
+    b.setAttribute('aria-label', `${e} ${n}`);
+    b.append(el('span', 'react-e', e), el('span', 'react-n', String(n)));
+    b.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      toggleReact(box.dataset.reactId, e, b);
+    });
+    kids.push(b);
+  }
+  const add = el('button', 'react-add');
+  add.type = 'button';
+  add.title = t('react');
+  add.setAttribute('aria-label', t('react'));
+  add.setAttribute('aria-haspopup', 'true');
+  add.append(addFaceSvg());
+  add.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    if (pickerFor === box.dataset.reactId && !picker.hidden) closePicker();
+    else openPicker(box.dataset.reactId, add);
+  });
+  kids.push(add);
+  box.replaceChildren(...kids);
+}
+
+function refreshReacts(id) {
+  const m = byId(id);
+  if (!m) return;
+  for (const box of document.querySelectorAll(`[data-react-id="${id}"]`)) paintReacts(box, m);
+}
+
+// 絵文字を選ぶ小さな窓（画面に 1 つだけ。押したボタンのそばに出す）
+const picker = el('div', 'react-picker');
+picker.hidden = true;
+picker.setAttribute('role', 'menu');
+document.body.append(picker);
+let pickerFor = null;
+function openPicker(id, anchor) {
+  const m = byId(id);
+  if (!m) return;
+  pickerFor = id;
+  const mine = new Set(m.myReactions || []);
+  picker.replaceChildren(
+    ...reactionList().map((e) => {
+      const b = el('button', 'pick', e);
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.setAttribute('aria-pressed', String(mine.has(e)));
+      b.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const r = b.getBoundingClientRect();
+        closePicker();
+        toggleReact(id, e, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+      });
+      return b;
+    }),
+  );
+  picker.hidden = false;
+  const a = anchor.getBoundingClientRect();
+  const w = picker.offsetWidth;
+  const h = picker.offsetHeight;
+  const left = Math.min(Math.max(8, a.left + a.width / 2 - w / 2), innerWidth - w - 8);
+  const top = a.top - h - 8 >= 8 ? a.top - h - 8 : Math.min(a.bottom + 8, innerHeight - h - 8);
+  picker.style.left = `${left}px`;
+  picker.style.top = `${top}px`;
+  picker.querySelector('.pick')?.focus({ preventScroll: true });
+}
+function closePicker() {
+  pickerFor = null;
+  picker.hidden = true;
+}
+document.addEventListener('pointerdown', (e) => {
+  if (!picker.hidden && !picker.contains(e.target) && !e.target.closest('.react-add')) closePicker();
+});
+document.addEventListener(
+  'keydown',
+  (e) => {
+    if (e.key === 'Escape' && !picker.hidden) {
+      e.stopPropagation();
+      closePicker();
+    }
+  },
+  true,
+);
+addEventListener('resize', closePicker);
+addEventListener('scroll', closePicker, true);
+
+// 絵文字をひらひら舞い上がらせる（ハートと同じ動き）
+function burstEmoji(origin, emoji, { count = 7, size = 24, spread = 40, height = 160 } = {}) {
+  let x;
+  let y;
+  if (origin instanceof Element) {
+    const r = origin.getBoundingClientRect();
+    x = r.left + r.width / 2;
+    y = r.top + r.height / 2;
+  } else {
+    ({ x, y } = origin);
+  }
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const calm = reduce ? 0.5 : 1;
+  const n = reduce ? Math.min(count, 3) : count;
+  for (let i = 0; i < n; i++) {
+    const s = el('span', 'fly fly-emoji', emoji);
+    const st = s.style;
+    st.setProperty('--x', `${x}px`);
+    st.setProperty('--y', `${y}px`);
+    st.setProperty('--s', `${size * (0.6 + Math.random() * 0.7)}px`);
+    st.setProperty('--dx', `${(Math.random() * 2 - 1) * spread * calm}px`);
+    st.setProperty('--h', `${height * calm * (0.65 + Math.random() * 0.7)}px`);
+    st.setProperty('--r', reduce ? '0deg' : `${(Math.random() * 2 - 1) * 30}deg`);
+    st.setProperty('--d', `${1.2 + Math.random() * 1}s`);
+    st.animationDelay = `${i === 0 ? 0 : Math.random() * 0.35}s`;
+    s.addEventListener('animationend', () => s.remove());
+    $('#hearts').append(s);
+  }
+}
+
+async function toggleReact(id, emoji, origin) {
+  const m = byId(id);
+  const key = `${id} ${emoji}`;
+  if (!m || pendingReacts.has(key)) return;
+  const mine = new Set(m.myReactions || []);
+  const on = !mine.has(emoji);
+  if (on && origin) burstEmoji(origin, emoji);
+  const counts = { ...(m.reactions || {}) };
+  counts[emoji] = Math.max(0, (counts[emoji] || 0) + (on ? 1 : -1));
+  if (!counts[emoji]) delete counts[emoji];
+  if (on) mine.add(emoji);
+  else mine.delete(emoji);
+  m.reactions = counts;
+  m.myReactions = reactionList().filter((e) => mine.has(e));
+  pendingReacts.add(key);
+  refreshReacts(id);
+
+  const r = await api(`/api/images/${id}/react`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Voter': state.voter },
+    body: JSON.stringify({ emoji, on }),
+  });
+  pendingReacts.delete(key);
+  const now = byId(id);
+  if (r.ok && now) {
+    now.reactions = r.data.reactions;
+    now.myReactions = r.data.myReactions;
+    refreshReacts(id);
+  } else if (!r.ok) {
+    if (r.status !== 404) toast(t('reactFail'));
+    loadImages();
+  }
+}
+
+// 他の人のリアクション（増えた絵文字を、見えているところから小さく出す）
+function onRemoteReact({ id, reactions, myReactions }) {
+  const m = byId(id);
+  if (!m || reactPending(id)) return;
+  const before = m.reactions || {};
+  const grown = Object.keys(reactions || {}).filter((e) => (reactions[e] || 0) > (before[e] || 0));
+  m.reactions = reactions || {};
+  if (myReactions) m.myReactions = myReactions;
+  refreshReacts(id);
+  for (const e of grown) {
+    for (const b of document.querySelectorAll(`[data-react-id="${id}"] .react[data-emoji="${e}"]`)) {
+      const r = b.getBoundingClientRect();
+      if (r.width && r.bottom > 0 && r.top < innerHeight) burstEmoji(b, e, { count: 3, size: 16, height: 110, spread: 24 });
+    }
   }
 }
 
@@ -1046,6 +1264,8 @@ function showViewer(id) {
   $('#vDelete').hidden = !canEdit(m);
   $('#vLike').dataset.likeId = m.id;
   paintLike($('#vLike'), m);
+  $('#vReacts').dataset.reactId = m.id;
+  paintReacts($('#vReacts'), m);
   const list = visibleImages();
   const i = list.findIndex((x) => x.id === id);
   $('#vPrev').hidden = i <= 0;
@@ -1234,6 +1454,12 @@ function listen() {
       alive();
       try {
         onRemoteLike(JSON.parse(e.data));
+      } catch {}
+    });
+    es.addEventListener('react', (e) => {
+      alive();
+      try {
+        onRemoteReact(JSON.parse(e.data));
       } catch {}
     });
   }
