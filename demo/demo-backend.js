@@ -1,15 +1,15 @@
 // 練習用デモの「サーバー」
 // 本番の server.js と同じ API（/api/...）を、ブラウザの中で真似します。画面（app.js）は本番とまったく同じものです。
-// 写真・タイトル案・投票・コメントは、この端末のブラウザ（IndexedDB）にだけ保存され、ほかの人には見えません。
+// 写真・タイトル・キャプション・コメントは、この端末のブラウザ（IndexedDB）にだけ保存され、ほかの人には見えません。
 // tools/build-demo.mjs が、このファイルを app.js より先に読み込む index.html を作ります。
 (() => {
   const ROOMS = ['1', '2', '3'];
   const TTL = 24 * 3600_000;
   const MAX_FILE_MB = 30;
-  const LIMITS = { author: 40, comment: 300, comments: 300, title: 60 };
+  const LIMITS = { author: 40, caption: 600, comment: 300, comments: 300, title: 60 };
   const ROOT = new URL('./', document.currentScript.src); // demo/ のフォルダ
   const BASE = (document.documentElement.dataset.base || '').replace(/\/+$/, '');
-  const SEEDED_KEY = 'inalco.demo.v3'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
+  const SEEDED_KEY = 'inalco.demo.v4'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
 
   // GitHub Pages では /demo/r/1 のような場所を直接開けないので、入口のページが ?path=/r/1 を付けて連れてくる
   const q = new URLSearchParams(location.search);
@@ -105,9 +105,10 @@
       name,
       ext,
       author: info.author,
-      caption: '',
-      titleJa: info.titleJa,
-      titleFr: info.titleFr,
+      caption: info.caption || '',
+      titleJa: info.titleJa || '',
+      titleFr: info.titleFr || '',
+      titleBy: '',
       size: file.size,
       width: bmp?.width ?? null,
       height: bmp?.height ?? null,
@@ -131,6 +132,7 @@
   const SEEDS = [
     {
       room: '1', file: 'sample-1.jpg', author: 'Yuki', titleJa: '夕暮れの約束', titleFr: 'La promesse du crépuscule', likes: 4,
+      caption: '留学の最後の日に、セーヌ川のほとりで撮りました。\nPrise au bord de la Seine, le dernier jour de mon échange.',
       comments: [
         { name: 'Camille', text: '「燃える空」はどう？' },
         { name: 'Yuki', text: 'Plutôt une promesse… « La promesse du crépuscule » ?' },
@@ -139,19 +141,23 @@
     },
     {
       room: '1', file: 'sample-2.jpg', author: 'Camille', titleJa: '', titleFr: '', likes: 2,
+      caption: '京都の夜、旅館の窓から。\nLa nuit à Kyoto, depuis la fenêtre du ryokan.',
       comments: [{ name: 'Hana', text: '「真夜中の青」は？' }, { name: 'Camille', text: '« Bleu de minuit »… joli !' }],
     },
     {
       room: '2', file: 'sample-3.jpg', author: 'Sora', titleJa: '海辺の朝', titleFr: 'Matin au bord de la mer', likes: 3,
+      caption: 'ブルターニュの海。朝 6 時。\nLa mer en Bretagne, à 6 heures du matin.',
       comments: [{ name: 'Inès', text: 'On dirait le matin.' }],
     },
-    { room: '2', file: 'sample-4.jpg', author: 'Léa', titleJa: '', titleFr: '', likes: 1, comments: [] },
+    { room: '2', file: 'sample-4.jpg', author: 'Léa', titleJa: '', titleFr: '', likes: 1, caption: '', comments: [] },
     {
       room: '3', file: 'sample-5.jpg', author: 'Hugo', titleJa: '森の小道', titleFr: 'Le sentier de la forêt', likes: 2,
+      caption: '',
       comments: [],
     },
     {
       room: '3', file: 'sample-6.jpg', author: 'Mio', titleJa: '街の灯り', titleFr: 'Les lumières de la ville', likes: 5,
+      caption: '雨上がりの渋谷。\nShibuya après la pluie.',
       comments: [{ name: 'Chloé', text: 'J’adore cette ambiance.' }],
     },
   ];
@@ -165,7 +171,7 @@
         if (!res.ok) continue;
         const file = new File([await res.blob()], s.file, { type: 'image/jpeg' });
         const created = Date.now() - (SEEDS.length - n++) * 7 * 60_000; // 少しずつ前に投稿されたことにする
-        const r = await addImage(file, s.room, { author: s.author, titleJa: s.titleJa, titleFr: s.titleFr }, { createdAt: created });
+        const r = await addImage(file, s.room, { author: s.author, caption: s.caption, titleJa: s.titleJa, titleFr: s.titleFr }, { createdAt: created });
         const m = r.rec.meta;
         for (let i = 0; i < s.likes; i++) m.voters.push(`seed-liker-${i}`);
         s.comments.forEach((c, i) => m.comments.push({ id: randomId(6), name: c.name, text: c.text, createdAt: created + (i + 1) * 60_000, key: null }));
@@ -270,8 +276,18 @@
         if (!isOwner(h, m)) return err(403, 'forbidden');
         const b = body || {};
         if ('author' in b) m.author = oneLine(b.author, LIMITS.author);
+        if ('caption' in b) m.caption = multiLine(b.caption, LIMITS.caption);
         if ('titleJa' in b) m.titleJa = oneLine(b.titleJa, LIMITS.title);
         if ('titleFr' in b) m.titleFr = oneLine(b.titleFr, LIMITS.title);
+        return done();
+      }
+      // タイトル: みんなで話して決めるので、誰でも入れ直せる
+      if (method === 'PUT' && sub === '/title') {
+        const b = body || {};
+        m.titleJa = oneLine(b.ja, LIMITS.title);
+        m.titleFr = oneLine(b.fr, LIMITS.title);
+        m.titleBy = m.titleJa || m.titleFr ? oneLine(b.name, LIMITS.author) : '';
+        m.titleAt = Date.now();
         return done();
       }
       if (method === 'POST' && sub === '/like') {
@@ -362,6 +378,7 @@
         else {
           r = await addImage(file, room, {
             author: oneLine(fd.get('author'), LIMITS.author),
+            caption: multiLine(fd.get('caption'), LIMITS.caption),
             titleJa: oneLine(fd.get('titleJa'), LIMITS.title),
             titleFr: oneLine(fd.get('titleFr'), LIMITS.title),
           });
@@ -401,10 +418,10 @@
   const style = document.createElement('style');
   style.textContent = `
     .demo-band { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 14px; padding: 8px 14px;
-      background: #fff4d6; color: #5b4300; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #ecd28c; text-align: center; }
+      background: var(--ink, #26221e); color: var(--on-ink, #f6f2ea); font-size: 13px; line-height: 1.5; letter-spacing: .02em; text-align: center; }
     .demo-band .ja, .demo-band .fr { display: block; }
-    .demo-band button { border: 1px solid #c9a443; background: #fffaf0; color: inherit; border-radius: 999px; padding: 3px 12px; font-size: 12.5px; cursor: pointer; }
-    @media (prefers-color-scheme: dark) { .demo-band { background: #3a2f12; color: #f5dc96; border-color: #5e4c1d; } .demo-band button { background: #2a220d; border-color: #8a7130; } }
+    .demo-band button { border: 1px solid currentColor; background: transparent; color: inherit; border-radius: 3px; padding: 3px 12px; font-size: 12.5px; cursor: pointer; }
+    .demo-band button:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
   `;
   document.head.append(style);
   document.addEventListener('DOMContentLoaded', () => {
