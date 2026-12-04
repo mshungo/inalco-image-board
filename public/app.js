@@ -19,15 +19,15 @@ const pagePath = () => (location.pathname.startsWith(BASE) ? location.pathname.s
 
 // ------------------------------------------------------------ 文言（日本語・フランス語）
 const I18N = {
-  lead: ['ルームを選んでください', 'Choisissez votre salle'],
-  room: (r) => [`ルーム ${r}`, `Salle ${r}`],
-  count: (n) => [`${n} 枚`, `${n} image${n > 1 ? 's' : ''}`],
-  ttlNote: (h) => [`画像は ${h} 時間後に自動で消えます`, `Les images disparaissent automatiquement après ${h} h`],
-  addPhotos: ['写真を追加', 'Ajouter des photos'],
+  lead: ['展示室を選んでください', 'Choisissez une salle'],
+  room: (r) => [`展示室 ${r}`, `Salle ${r}`],
+  count: (n) => [`${n} 点`, `${n} œuvre${n > 1 ? 's' : ''}`],
+  ttlNote: (h) => [`展示は ${h} 時間で自動的に終わります`, `L’exposition se termine automatiquement après ${h} h`],
+  addPhotos: ['写真を展示する', 'Exposer des photos'],
   dropNow: ['ドロップしてアップロード', 'Déposez pour envoyer'],
   uploadPw: ['アップロード用パスワード', 'Mot de passe d’envoi'],
-  back: ['ルーム一覧へ', 'Toutes les salles'],
-  empty: ['まだ画像はありません。最初の1枚をどうぞ！', 'Aucune image pour l’instant. Partagez la première !'],
+  back: ['展示室の一覧', 'Toutes les salles'],
+  empty: ['まだ作品はありません。最初の1点をどうぞ', 'Aucune œuvre pour l’instant. Exposez la première'],
   sortNew: ['新着順', 'Récentes'],
   sortTop: ['イイネ順', 'Les plus aimées'],
   uploading: (p) => [`アップロード中 ${p}%`, `Envoi ${p} %`],
@@ -46,7 +46,7 @@ const I18N = {
   confirmDel: ['この画像を削除しますか？（元に戻せません）', 'Supprimer cette image ? (irréversible)'],
   deleted: ['削除しました', 'Image supprimée'],
   notFound: ['この画像は見つかりません（期限切れか削除済み）', 'Image introuvable (expirée ou supprimée)'],
-  noRoom: ['このルームはありません', 'Cette salle n’existe pas'],
+  noRoom: ['この展示室はありません', 'Cette salle n’existe pas'],
   authorLogin: ['オーサーとしてログイン', 'Connexion auteur'],
   logout: ['ログアウト', 'Déconnexion'],
   authorBadge: (l) => [`オーサー: ${l}`, `Auteur : ${l}`],
@@ -68,14 +68,18 @@ const I18N = {
   deviceError: ['ログインに失敗しました。もう一度お試しください', 'Échec de la connexion. Veuillez réessayer'],
   like: ['イイネ', 'J’aime'],
   likeFail: ['イイネできませんでした', 'Impossible d’enregistrer le « j’aime »'],
-  confirmCount: (n) => [`${n} 枚をアップロード`, `Envoyer ${n} image${n > 1 ? 's' : ''}`],
+  confirmCount: (n) => [`${n} 点を展示する`, `Exposer ${n} œuvre${n > 1 ? 's' : ''}`],
   yourName: ['お名前', 'Votre nom'],
-  // 作品のタイトル（美術館のプレート）。1 枚に 1 つ。みんなで話して決め、投稿した人が入れる
+  // 作品のタイトル（美術館の解説プレート）。1 点に 1 つ。その場のみんなで話して決め、誰でも入れ直せる
   untitled: ['無題', 'Sans titre'],
-  addTitle: ['タイトルを入れる', 'Ajouter le titre'],
-  titleJaPh: ['日本語のタイトル', 'Titre en japonais'],
-  titleFrPh: ['フランス語のタイトル', 'Titre en français'],
-  yesUpload: ['アップロード', 'Envoyer'],
+  setTitle: ['タイトルを決める', 'Choisir le titre'],
+  changeTitle: ['タイトルを変える', 'Modifier le titre'],
+  titleJaPh: ['日本語', 'japonais'],
+  titleFrPh: ['フランス語', 'français'],
+  // キャプション（作品の説明）。投稿した人が書く
+  captionPh: ['キャプション（任意）', 'Légende (facultatif)'],
+  addCaption: ['キャプションを書く', 'Écrire la légende'],
+  yesUpload: ['展示する', 'Exposer'],
   cancel: ['やめる', 'Annuler'],
   save: ['保存', 'Enregistrer'],
   saved: ['保存しました', 'Enregistré'],
@@ -96,7 +100,7 @@ const I18N = {
     process: ['画像の変換に失敗しました', 'Échec de la conversion de l’image'],
     upload: ['アップロードに失敗しました', 'Échec de l’envoi'],
     no_file: ['ファイルを読み込めませんでした。もう一度選び直してください', 'Fichier illisible, choisissez-le à nouveau'],
-    room: ['このルームは見つかりません', 'Salle introuvable'],
+    room: ['この展示室は見つかりません', 'Salle introuvable'],
     network: ['通信エラーです', 'Erreur réseau'],
     forbidden: ['これができるのはアップロードした人とオーサーだけです', 'Réservé à la personne qui a envoyé l’image et à l’auteur'],
   },
@@ -218,6 +222,8 @@ function applyTexts() {
   }
   $('#cText').placeholder = t('commentPh');
   $('#cName').placeholder = t('namePh');
+  $('#tJa').placeholder = t('titleJaPh');
+  $('#tFr').placeholder = t('titleFrPh');
   $('#vLike').title = t('like');
   $('#vCopy').title = t('copy');
   $('#vDelete').title = t('del');
@@ -442,6 +448,7 @@ function card(m) {
 
   const plaque = el('div', 'plaque');
   plaque.append(plaqueTitle(m, el('p', 'p-title')));
+  if (m.caption) plaque.append(el('p', 'p-caption', m.caption));
   const by = el('p', 'p-by');
   by.append(el('span', 'who', authorLabel(m.author)));
   const left = el('span', 'left');
@@ -686,22 +693,18 @@ function onRemoteLike({ id, likes }) {
 
 // ------------------------------------------------------------ 「これでいいですか？」と情報の編集
 const infoDlg = $('#infoDlg');
-let info = { mode: null, files: [], titles: [], urls: [], id: null };
+let info = { mode: null, files: [], captions: [], urls: [], id: null };
 
-// 1 枚ごとの行: 左にプレビュー、右に仮タイトル（日本語・フランス語）の欄
-function titleFields(i) {
+// 1 枚ごとの行: 左にプレビュー、右にキャプションの欄（タイトルは展示してからみんなで決める）
+function captionField(i) {
   const box = el('div', 'pv-fields');
-  for (const [lang, ph] of [['ja', 'titleJaPh'], ['fr', 'titleFrPh']]) {
-    const inp = el('input');
-    inp.type = 'text';
-    inp.maxLength = 60;
-    inp.lang = lang;
-    inp.autocomplete = 'off';
-    inp.placeholder = t(ph);
-    inp.value = info.titles[i]?.[lang] || '';
-    inp.addEventListener('input', () => (info.titles[i][lang] = inp.value));
-    box.append(inp);
-  }
+  const ta = el('textarea');
+  ta.rows = 3;
+  ta.maxLength = 600;
+  ta.placeholder = t('captionPh');
+  ta.value = info.captions[i] || '';
+  ta.addEventListener('input', () => (info.captions[i] = ta.value));
+  box.append(ta);
   return box;
 }
 
@@ -719,7 +722,7 @@ function renderPreviews() {
       img.alt = '';
       pv.append(img);
     } else pv.append(el('div', 'ph', (m?.ext || '?').toUpperCase()));
-    li.append(pv, titleFields(0));
+    li.append(pv, captionField(0));
     ul.replaceChildren(li);
     return;
   }
@@ -744,13 +747,13 @@ function renderPreviews() {
       x.title = t('removeFile');
       x.addEventListener('click', () => {
         info.files.splice(i, 1);
-        info.titles.splice(i, 1);
+        info.captions.splice(i, 1);
         if (!info.files.length) infoDlg.close();
         else renderPreviews();
       });
       pv.append(x);
       pv.title = `${f.name} (${fmtSize(f.size)})`;
-      li.append(pv, titleFields(i));
+      li.append(pv, captionField(i));
       return li;
     }),
   );
@@ -760,12 +763,12 @@ function openUploadDialog(files) {
   if (infoDlg.open) {
     if (info.mode === 'upload') {
       info.files.push(...files); // 確認中に追加で貼り付け・ドロップされた分
-      info.titles.push(...files.map(() => ({ ja: '', fr: '' })));
+      info.captions.push(...files.map(() => ''));
       renderPreviews();
     }
     return;
   }
-  info = { mode: 'upload', files: [...files], titles: files.map(() => ({ ja: '', fr: '' })), urls: [], id: null };
+  info = { mode: 'upload', files: [...files], captions: files.map(() => ''), urls: [], id: null };
   bi($('#infoOk'), 'yesUpload');
   $('#fName').value = myName();
   renderPreviews();
@@ -774,8 +777,8 @@ function openUploadDialog(files) {
 
 function openEditDialog(m) {
   if (infoDlg.open) return;
-  info = { mode: 'edit', files: [], titles: [{ ja: m.titleJa || '', fr: m.titleFr || '' }], urls: [], id: m.id };
-  bi($('#infoTitle'), hasTitle(m) ? 'edit' : 'addTitle');
+  info = { mode: 'edit', files: [], captions: [m.caption || ''], urls: [], id: m.id };
+  bi($('#infoTitle'), m.caption ? 'edit' : 'addCaption');
   bi($('#infoOk'), 'save');
   $('#fName').value = m.author || '';
   renderPreviews();
@@ -784,7 +787,7 @@ function openEditDialog(m) {
 
 infoDlg.addEventListener('close', () => {
   for (const u of info.urls) URL.revokeObjectURL(u);
-  info = { mode: null, files: [], titles: [], urls: [], id: null };
+  info = { mode: null, files: [], captions: [], urls: [], id: null };
   $('#previews').replaceChildren();
 });
 $('#infoCancel').addEventListener('click', () => infoDlg.close());
@@ -795,11 +798,11 @@ $('#infoForm').addEventListener('submit', async (e) => {
     author: $('#fName').value.trim(),
   };
   setMyName(fields.author);
-  const titles = info.titles.map((x) => ({ titleJa: x.ja.trim(), titleFr: x.fr.trim() }));
+  const captions = info.captions.map((c) => c.trim());
   if (info.mode === 'upload') {
     const files = info.files;
     infoDlg.close();
-    enqueue(files.map((file, i) => ({ file, ...titles[i] })), fields);
+    enqueue(files.map((file, i) => ({ file, caption: captions[i] })), fields);
     return;
   }
   if (info.mode === 'edit') {
@@ -807,7 +810,7 @@ $('#infoForm').addEventListener('submit', async (e) => {
     const headers = { 'Content-Type': 'application/json' };
     if (state.keys[id]) headers['X-Delete-Key'] = state.keys[id].key;
     $('#infoOk').disabled = true;
-    const r = await api(`/api/images/${id}`, { method: 'PATCH', headers, body: JSON.stringify({ ...fields, ...titles[0] }) });
+    const r = await api(`/api/images/${id}`, { method: 'PATCH', headers, body: JSON.stringify({ ...fields, caption: captions[0] }) });
     $('#infoOk').disabled = false;
     if (!r.ok) return toast(r.status === 403 ? errText('forbidden') : t('saveFail'));
     applyServerImage(r.data.image);
@@ -839,17 +842,17 @@ function addFiles(files) {
   if (list.length) openUploadDialog(list);
 }
 
-// entries: [{ file, titleJa, titleFr }]、fields: 全部に共通（名前・タグ）
+// entries: [{ file, caption }]、fields: 全部に共通（名前）
 function enqueue(entries, fields) {
-  for (const { file: f, titleJa, titleFr } of entries) {
+  for (const { file: f, caption } of entries) {
     const row = el('li', 'q');
     const status = el('span', 'q-status');
     const bar = el('progress');
     bar.max = 1;
     bar.value = 0;
-    row.append(el('span', 'q-name', [titleJa, titleFr].filter(Boolean).join(' / ') || f.name), status, bar);
+    row.append(el('span', 'q-name', f.name), status, bar);
     $('#queue').prepend(row);
-    const item = { file: f, fields: { ...fields, titleJa, titleFr }, row, status, bar };
+    const item = { file: f, fields: { ...fields, caption }, row, status, bar };
     if (f.size > state.config.maxFileMb * 1024 * 1024) fail(item, 'too_big');
     else queue.push(item);
   }
@@ -890,8 +893,7 @@ function uploadOne(item) {
     const xhr = new XMLHttpRequest();
     const fd = new FormData();
     fd.append('author', item.fields.author);
-    fd.append('titleJa', item.fields.titleJa || '');
-    fd.append('titleFr', item.fields.titleFr || '');
+    fd.append('caption', item.fields.caption || '');
     fd.append('file', item.file, item.file.name);
     xhr.open('POST', `/api/rooms/${encodeURIComponent(state.room)}/upload`);
     const pw = $('#pwInput').value;
@@ -1092,11 +1094,16 @@ function renderPanel(m) {
   // 作品プレート
   $('#vPlaque').replaceChildren(plaqueTitle(m, el('p', 'p-title')));
   $('#vAuthor').textContent = authorLabel(m.author);
+  $('#vCaption').textContent = m.caption || '';
+  $('#vCaption').hidden = !m.caption;
   $('#vInfo').textContent = remaining(m).short;
-  // 投稿した人（とオーサー）だけ: タイトルがまだなら「タイトルを入れる」、あれば「編集」
+  // タイトルは誰でも決められる（話し合って決める）
+  bi($('#vTitleBtn'), hasTitle(m) ? 'changeTitle' : 'setTitle');
+  $('#vTitleBtn').classList.toggle('primary', !hasTitle(m));
+  if (titleFormFor !== m.id) closeTitleForm();
+  // キャプションと名前は、投稿した人（とオーサー）だけ
   $('#vEdit').hidden = !canEdit(m);
-  bi($('#vEdit'), hasTitle(m) ? 'edit' : 'addTitle');
-  $('#vEdit').classList.toggle('primary', !hasTitle(m));
+  bi($('#vEdit'), m.caption ? 'edit' : 'addCaption');
 
   const comments = m.comments || [];
   $('#vCount').textContent = comments.length ? `(${comments.length})` : '';
@@ -1121,6 +1128,51 @@ function renderPanel(m) {
 $('#vEdit').addEventListener('click', () => {
   const m = byId(state.viewerId);
   if (m) openEditDialog(m);
+});
+
+// タイトルを決める（ビューアの中で開く小さな欄。日本語・フランス語）
+let titleFormFor = null;
+function openTitleForm(m) {
+  titleFormFor = m.id;
+  $('#tJa').value = m.titleJa || '';
+  $('#tFr').value = m.titleFr || '';
+  $('#titleForm').hidden = false;
+  $('#vTitleBtn').hidden = true;
+  $('#tJa').focus();
+}
+function closeTitleForm() {
+  titleFormFor = null;
+  $('#titleForm').hidden = true;
+  $('#vTitleBtn').hidden = false;
+}
+$('#vTitleBtn').addEventListener('click', () => {
+  const m = byId(state.viewerId);
+  if (m) openTitleForm(m);
+});
+$('#tCancel').addEventListener('click', closeTitleForm);
+$('#titleForm').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
+    closeTitleForm();
+  }
+});
+$('#titleForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = titleFormFor;
+  if (!id) return;
+  const btn = $('#tSave');
+  btn.disabled = true;
+  const r = await api(`/api/images/${id}/title`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ja: $('#tJa').value.trim(), fr: $('#tFr').value.trim(), name: myName() }),
+  });
+  btn.disabled = false;
+  if (!r.ok) return toast(r.status === 429 ? errText('rate') : t('saveFail'));
+  closeTitleForm();
+  applyServerImage(r.data.image);
+  toast(t('saved'));
 });
 
 $('#commentForm').addEventListener('submit', async (e) => {

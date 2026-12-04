@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1d3557">
+  <meta name="theme-color" content="#f3efe8">
   <title>INALCO 交流会 画像ボード / Échange INALCO</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
@@ -20,13 +20,13 @@
     </a>
   </header>
 
-  <!-- ルーム選択（入口） -->
+  <!-- 展示室を選ぶ（入口） -->
   <main id="lobby" class="lobby" hidden>
     <h1 class="bi-block" data-i18n="lead"></h1>
     <nav id="rooms" class="rooms" aria-label="rooms"></nav>
   </main>
 
-  <!-- ルームのボード -->
+  <!-- 展示室（作品の壁） -->
   <main id="board" class="board" hidden>
     <div class="board-head">
       <a class="back" href="/">← <span data-i18n="back"></span></a>
@@ -39,7 +39,7 @@
     </div>
 
     <section id="drop" class="drop" tabindex="0" role="button">
-      <svg class="drop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="drop-plus" aria-hidden="true">+</span>
       <p class="drop-title bi-block" data-i18n="addPhotos"></p>
       <input type="file" id="file" multiple hidden
         accept="image/*,.heic,.heif,.hif,.avif,.jxl,.tif,.tiff,.bmp,.ico,.svg,.psd,.dng,.cr2,.cr3,.nef,.arw,.orf,.rw2,.raf,.pef,.srw">
@@ -90,14 +90,24 @@
         <button type="button" id="vNext" class="nav next" aria-label="次へ / Suivant">›</button>
       </div>
       <aside class="v-panel">
-        <!-- 作品プレート（タイトル。みんなで話して決め、投稿した人が「タイトルを入れる」で入れる） -->
-        <div id="vPlaque" class="plaque big"></div>
-        <div class="v-head">
-          <div>
-            <div id="vAuthor" class="v-author"></div>
-            <div id="vInfo" class="v-info"></div>
+        <!-- 解説プレート: タイトル（みんなで話して決める・誰でも入れ直せる）、撮った人、キャプション（投稿した人が書く） -->
+        <div class="cartel">
+          <div id="vPlaque" class="plaque big"></div>
+          <form id="titleForm" class="title-form" hidden>
+            <input type="text" id="tJa" lang="ja" maxlength="60" autocomplete="off">
+            <input type="text" id="tFr" lang="fr" maxlength="60" autocomplete="off">
+            <div class="title-actions">
+              <button type="button" id="tCancel" class="btn small" data-i18n="cancel"></button>
+              <button type="submit" id="tSave" class="btn small primary" data-i18n="save"></button>
+            </div>
+          </form>
+          <button type="button" id="vTitleBtn" class="btn small title-btn"></button>
+          <p id="vAuthor" class="v-author"></p>
+          <p id="vCaption" class="v-caption" hidden></p>
+          <div class="v-head">
+            <span id="vInfo" class="v-info"></span>
+            <button type="button" id="vEdit" class="link" data-i18n="edit" hidden></button>
           </div>
-          <button type="button" id="vEdit" class="btn small" data-i18n="edit" hidden></button>
         </div>
         <section class="v-comments">
           <h3><span data-i18n="comments"></span> <span id="vCount" class="count"></span></h3>
@@ -116,7 +126,7 @@
   <dialog id="infoDlg" class="dlg wide" aria-labelledby="infoTitle">
     <form id="infoForm" method="dialog">
       <h2 id="infoTitle" class="bi-block"></h2>
-      <!-- 1 枚ずつ: プレビューとタイトル（日本語・フランス語。あとで入れてもよい） -->
+      <!-- 1 枚ずつ: プレビューとキャプション（タイトルは展示してからみんなで決める） -->
       <ul id="previews" class="previews"></ul>
       <label class="field">
         <span data-i18n="yourName"></span>

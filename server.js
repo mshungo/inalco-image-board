@@ -145,6 +145,7 @@ async function loadExisting() {
       meta.caption ??= '';
       meta.titleJa ??= '';
       meta.titleFr ??= '';
+      meta.titleBy ??= '';
       meta.updatedAt ??= meta.createdAt;
       images.set(meta.id, meta);
     } catch {
@@ -335,7 +336,7 @@ async function processFile(file, room, { author, caption, titleJa, titleFr }) {
       ext,
       author,
       caption,
-      titleJa, // 作品のタイトル（みんなで話して決め、投稿した人が入れる）
+      titleJa, // 作品のタイトル（その場のみんなで話して決め、誰でも入れ直せる）
       titleFr,
       size: buf.length,
       width,
@@ -579,7 +580,7 @@ app.delete('/api/images/:id', async (req, res) => {
   res.status(204).end();
 });
 
-// 名前・タイトルの編集（アップロードした本人とオーサーだけ）
+// 名前・キャプションの編集（アップロードした本人とオーサーだけ）
 app.patch('/api/images/:id', express.json({ limit: '16kb' }), async (req, res) => {
   const m = getLive(req.params.id);
   if (!m) return res.status(404).json({ error: 'not_found' });
@@ -590,6 +591,22 @@ app.patch('/api/images/:id', express.json({ limit: '16kb' }), async (req, res) =
   if ('titleJa' in b) m.titleJa = oneLine(b.titleJa, LIMITS.title);
   if ('titleFr' in b) m.titleFr = oneLine(b.titleFr, LIMITS.title);
   m.updatedAt = Date.now();
+  await saveMeta(m);
+  notifyRoom(m.room);
+  res.json({ image: publicMeta(m, voterOf(req)) });
+});
+
+// 作品のタイトル（日本語／フランス語）。みんなで話して決めるので、その場の誰でも入れ直せる
+app.put('/api/images/:id/title', express.json({ limit: '8kb' }), async (req, res) => {
+  const m = getLive(req.params.id);
+  if (!m) return res.status(404).json({ error: 'not_found' });
+  if (!rateOk(`title:${req.ip}`, 300)) return res.status(429).json({ error: 'rate' });
+  const b = req.body || {};
+  m.titleJa = oneLine(b.ja, LIMITS.title);
+  m.titleFr = oneLine(b.fr, LIMITS.title);
+  m.titleBy = m.titleJa || m.titleFr ? oneLine(b.name, LIMITS.author) : '';
+  m.titleAt = Date.now();
+  m.updatedAt = m.titleAt;
   await saveMeta(m);
   notifyRoom(m.room);
   res.json({ image: publicMeta(m, voterOf(req)) });
