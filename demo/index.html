@@ -55,11 +55,6 @@
 
     <ul id="queue" class="queue" aria-live="polite"></ul>
 
-    <div id="filterBar" class="filter-bar" hidden>
-      <span id="filterText"></span>
-      <button type="button" id="filterClear" class="btn small" data-i18n="clearFilter"></button>
-    </div>
-
     <p id="empty" class="empty" data-i18n="empty" hidden></p>
     <ul id="grid" class="grid"></ul>
   </main>
@@ -105,9 +100,6 @@
           </div>
           <button type="button" id="vEdit" class="btn small" data-i18n="edit" hidden></button>
         </div>
-        <div id="vTags" class="chips"></div>
-
-
         <section class="v-comments">
           <h3><span data-i18n="comments"></span> <span id="vCount" class="count"></span></h3>
           <ul id="vComments" class="comments"></ul>
@@ -131,11 +123,6 @@
         <span data-i18n="yourName"></span>
         <input type="text" id="fName" maxlength="40" autocomplete="nickname">
       </label>
-      <label class="field">
-        <span data-i18n="tags"></span>
-        <input type="text" id="fTags" maxlength="300">
-      </label>
-      <div id="fTagChips" class="chips"></div>
       <div class="dlg-actions">
         <button type="button" id="infoCancel" class="btn" data-i18n="cancel"></button>
         <button type="submit" id="infoOk" class="btn primary"></button>

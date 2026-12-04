@@ -9,7 +9,7 @@
   const LIMITS = { author: 40, comment: 300, comments: 300, title: 60 };
   const ROOT = new URL('./', document.currentScript.src); // demo/ のフォルダ
   const BASE = (document.documentElement.dataset.base || '').replace(/\/+$/, '');
-  const SEEDED_KEY = 'inalco.demo.v2'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
+  const SEEDED_KEY = 'inalco.demo.v3'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
 
   // GitHub Pages では /demo/r/1 のような場所を直接開けないので、入口のページが ?path=/r/1 を付けて連れてくる
   const q = new URLSearchParams(location.search);
@@ -49,24 +49,9 @@
   const oneLine = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
   const multiLine = (s, max) =>
     String(s ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
-  function parseTags(v) {
-    let parts;
-    if (Array.isArray(v)) parts = v;
-    else {
-      const s = String(v ?? '');
-      parts = /[#,、，]/.test(s) ? s.split(/[#,、，\n]+/) : s.split(/\s+/);
-    }
-    const out = [];
-    for (const p of parts) {
-      const tag = oneLine(String(p).replace(/^[#＃]+/, ''), 24);
-      if (tag && !out.some((o) => o.toLowerCase() === tag.toLowerCase())) out.push(tag);
-      if (out.length >= 8) break;
-    }
-    return out;
-  }
   // ---------------------------------------------------------------- 公開用の情報（server.js の publicMeta と同じ形）
   function publicMeta(m, voter) {
-    const { deleteKey, voters, comments, ...rest } = m;
+    const { deleteKey, voters, comments, tags, ...rest } = m;
     return {
       ...rest,
       likes: voters.length,
@@ -121,7 +106,6 @@
       ext,
       author: info.author,
       caption: '',
-      tags: info.tags,
       titleJa: info.titleJa,
       titleFr: info.titleFr,
       size: file.size,
@@ -146,7 +130,7 @@
   // ---------------------------------------------------------------- 最初から入っている見本（tools/build-demo.mjs が作る絵）
   const SEEDS = [
     {
-      room: '1', file: 'sample-1.jpg', author: 'Yuki', titleJa: '夕暮れの約束', titleFr: 'La promesse du crépuscule', tags: ['夕日'], likes: 4,
+      room: '1', file: 'sample-1.jpg', author: 'Yuki', titleJa: '夕暮れの約束', titleFr: 'La promesse du crépuscule', likes: 4,
       comments: [
         { name: 'Camille', text: '「燃える空」はどう？' },
         { name: 'Yuki', text: 'Plutôt une promesse… « La promesse du crépuscule » ?' },
@@ -158,12 +142,12 @@
       comments: [{ name: 'Hana', text: '「真夜中の青」は？' }, { name: 'Camille', text: '« Bleu de minuit »… joli !' }],
     },
     {
-      room: '2', file: 'sample-3.jpg', author: 'Sora', titleJa: '海辺の朝', titleFr: 'Matin au bord de la mer', tags: ['海'], likes: 3,
+      room: '2', file: 'sample-3.jpg', author: 'Sora', titleJa: '海辺の朝', titleFr: 'Matin au bord de la mer', likes: 3,
       comments: [{ name: 'Inès', text: 'On dirait le matin.' }],
     },
     { room: '2', file: 'sample-4.jpg', author: 'Léa', titleJa: '', titleFr: '', likes: 1, comments: [] },
     {
-      room: '3', file: 'sample-5.jpg', author: 'Hugo', titleJa: '森の小道', titleFr: 'Le sentier de la forêt', tags: ['森'], likes: 2,
+      room: '3', file: 'sample-5.jpg', author: 'Hugo', titleJa: '森の小道', titleFr: 'Le sentier de la forêt', likes: 2,
       comments: [],
     },
     {
@@ -174,31 +158,35 @@
 
   async function seed() {
     let n = 0;
+    let added = 0;
     for (const s of SEEDS) {
       try {
         const res = await fetch(new URL(`samples/${s.file}`, ROOT));
         if (!res.ok) continue;
         const file = new File([await res.blob()], s.file, { type: 'image/jpeg' });
         const created = Date.now() - (SEEDS.length - n++) * 7 * 60_000; // 少しずつ前に投稿されたことにする
-        const r = await addImage(file, s.room, { author: s.author, tags: s.tags || [], titleJa: s.titleJa, titleFr: s.titleFr }, { createdAt: created });
+        const r = await addImage(file, s.room, { author: s.author, titleJa: s.titleJa, titleFr: s.titleFr }, { createdAt: created });
         const m = r.rec.meta;
         for (let i = 0; i < s.likes; i++) m.voters.push(`seed-liker-${i}`);
         s.comments.forEach((c, i) => m.comments.push({ id: randomId(6), name: c.name, text: c.text, createdAt: created + (i + 1) * 60_000, key: null }));
         m.deleteKey = null; // 見本は誰のものでもない（消せない）
         r.rec.sampleAge = Date.now() - created; // 見本は開くたびに「少し前の投稿」に見せる（24 時間で消えない）
         await save(r.rec);
+        added++;
       } catch {}
     }
+    return added;
   }
 
   const ready = (async () => {
     // 初めて開いたとき・見本が新しくなったとき・保存できないブラウザ（一部のプライベートモード）では、見本から始める
     if (!(await dbp) || !localStorage.getItem(SEEDED_KEY)) {
       await tx('readwrite', (s) => s.clear());
-      try {
-        localStorage.setItem(SEEDED_KEY, '1');
-      } catch {}
-      await seed();
+      if ((await seed()) === SEEDS.length) {
+        try {
+          localStorage.setItem(SEEDED_KEY, '1');
+        } catch {}
+      }
       return;
     }
     const all = (await tx('readonly', (s) => s.getAll())) || [];
@@ -282,7 +270,6 @@
         if (!isOwner(h, m)) return err(403, 'forbidden');
         const b = body || {};
         if ('author' in b) m.author = oneLine(b.author, LIMITS.author);
-        if ('tags' in b) m.tags = parseTags(b.tags);
         if ('titleJa' in b) m.titleJa = oneLine(b.titleJa, LIMITS.title);
         if ('titleFr' in b) m.titleFr = oneLine(b.titleFr, LIMITS.title);
         return done();
@@ -373,13 +360,8 @@
         else if (!file || !file.size) r = err(400, 'no_file');
         else if (file.size > MAX_FILE_MB * 1024 * 1024) r = err(413, 'too_big');
         else {
-          let tags = fd.get('tags');
-          try {
-            tags = JSON.parse(tags);
-          } catch {}
           r = await addImage(file, room, {
             author: oneLine(fd.get('author'), LIMITS.author),
-            tags: parseTags(tags),
             titleJa: oneLine(fd.get('titleJa'), LIMITS.title),
             titleFr: oneLine(fd.get('titleFr'), LIMITS.title),
           });
