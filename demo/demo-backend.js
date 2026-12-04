@@ -9,7 +9,7 @@
   const LIMITS = { author: 40, caption: 600, comment: 300, comments: 300, title: 60 };
   const ROOT = new URL('./', document.currentScript.src); // demo/ のフォルダ
   const BASE = (document.documentElement.dataset.base || '').replace(/\/+$/, '');
-  const SEEDED_KEY = 'inalco.demo.v6'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
+  const SEEDED_KEY = 'inalco.demo.v7'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
 
   // GitHub Pages では /demo/r/1 のような場所を直接開けないので、入口のページが ?path=/r/1 を付けて連れてくる
   const q = new URLSearchParams(location.search);
@@ -129,58 +129,58 @@
   }
 
   // ---------------------------------------------------------------- 最初から入っている見本（demo/samples のフリー写真。撮った人は CREDITS.md）
-  // 名前・キャプション・コメントは練習用の作りもの
+  // 名前・キャプション・コメントは練習用の作りもの。キャプションとコメントは、書く人が自分の言葉で短く
+  // （フランス語だけ・日本語だけ・相手の言葉でちょっとチャレンジ、など）。タイトルはみんなで決めて日本語・フランス語の両方
   const SEEDS = [
     {
       room: '1', file: 'kyoto.jpg', author: 'Sora', titleJa: '夕暮れの塔', titleFr: 'La pagode au crépuscule', likes: 5,
-      caption: '京都・東山。夕方、坂の上から。\nKyoto, Higashiyama, du haut de la pente en fin de journée.',
+      caption: '京都・東山の夕方。',
       comments: [
         { name: 'Camille', text: 'On dirait une estampe !' },
-        { name: 'Sora', text: '「夕暮れの塔」でどう？ « La pagode au crépuscule » ?' },
-        { name: 'Léa', text: 'Parfait 👍' },
+        { name: 'Sora', text: '「夕暮れの塔」はどう？' },
+        { name: 'Léa', text: 'いいね！' },
       ],
     },
     {
       room: '1', file: 'vinyl.jpg', author: 'Hugo', titleJa: '', titleFr: '', likes: 3,
-      caption: 'L’album que j’écoute en boucle en ce moment. Le soir, ça me calme.\n最近ずっと聴いているアルバム。夜これをかけると落ち着く。',
+      caption: 'Mon album du moment 🎶',
       comments: [
         { name: 'Yuki', text: 'なんのアルバム？' },
-        { name: 'Hugo', text: 'Du jazz japonais des années 80 !' },
-        { name: 'Mio', text: '「琥珀の時間」は？ « L’heure ambrée » ?' },
+        { name: 'Hugo', text: 'じゃず です！' },
       ],
     },
     {
       room: '1', file: 'picnic.jpg', author: 'Mio', titleJa: '秋のピクニック', titleFr: 'Pique-nique d’automne', likes: 4,
-      caption: '授業のあと、公園でピクニック。ギターに合わせてみんなで歌いました。\nAprès les cours, pique-nique au parc : on a chanté ensemble avec la guitare.',
-      comments: [{ name: 'Inès', text: 'Ça donne envie de faire pareil ☀️' }],
+      caption: '授業のあと、みんなで公園へ。',
+      comments: [{ name: 'Inès', text: 'Trop bien ☀️' }],
     },
     {
       room: '2', file: 'tea.jpg', author: 'Léa', titleJa: '', titleFr: '', likes: 2,
-      caption: 'Dimanche pluvieux : un livre commencé et un thé.\n雨の日曜日。読みかけの本と紅茶。',
-      comments: [{ name: 'Hana', text: '「日曜日の窓辺」は？' }, { name: 'Léa', text: '« Fenêtre du dimanche »… j’aime bien.' }],
+      caption: 'あめの にちようび。',
+      comments: [{ name: 'Hana', text: '「日曜日の窓辺」は？' }],
     },
     {
       room: '2', file: 'rain.jpg', author: 'Yuki', titleJa: '雨の東京駅', titleFr: 'La gare de Tokyo sous la pluie', likes: 4,
-      caption: '帰り道、東京駅の前で。傘がひとつだけ白かった。\nEn rentrant, devant la gare de Tokyo. Un seul parapluie blanc.',
+      caption: 'Tokyo, il pleut ☔',
       comments: [{ name: 'Chloé', text: 'J’adore cette ambiance.' }],
     },
     {
       room: '2', file: 'cd.jpg', author: 'Camille', titleJa: '', titleFr: '', likes: 1,
-      caption: 'Mon tout premier CD, retrouvé chez mes parents.\n実家で見つけた、はじめて買った CD。',
+      caption: 'Mon tout premier CD !',
       comments: [],
     },
     {
       room: '3', file: 'cat.jpg', author: 'Inès', titleJa: 'ひなたぼっこ', titleFr: 'Sieste au soleil', likes: 6,
-      caption: 'Mon chat, chaque après-midi à la même place.\nうちの猫。毎日午後、同じ場所で寝ています。',
-      comments: [{ name: 'Sora', text: 'かわいい！ Trop mignon !' }],
+      caption: 'Mon chat, toujours à la même place.',
+      comments: [{ name: 'Sora', text: 'かわいい！' }],
     },
     { room: '3', file: 'headphones.jpg', author: 'Kenta', titleJa: '', titleFr: '', likes: 2, caption: '', comments: [] },
     {
       room: '3', file: 'sunset.jpg', author: 'Chloé', titleJa: '凪', titleFr: 'Mer sans vent', likes: 3,
-      caption: 'Vacances d’été, au bord de la mer.\n夏休み、海辺で。',
+      caption: 'Vacances d’été 🌊',
       comments: [
-        { name: 'Yuki', text: '「凪」って知ってる？ C’est quand la mer est sans vent.' },
-        { name: 'Chloé', text: 'J’adore ce mot !' },
+        { name: 'Yuki', text: '「凪」って言葉、知ってる？' },
+        { name: 'Chloé', text: 'なぎ？ きれいな ことば！' },
       ],
     },
   ];
