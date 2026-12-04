@@ -1,7 +1,7 @@
 // 練習用デモの「サーバー」
 // 本番の server.js と同じ API（/api/...）を、ブラウザの中で真似します。画面（app.js）は本番とまったく同じものです。
 // 写真・タイトル・キャプション・コメントは、この端末のブラウザ（IndexedDB）にだけ保存され、ほかの人には見えません。
-// tools/build-demo.mjs が、このファイルを app.js より先に読み込む index.html を作ります。
+// tools/demo.mjs が、このファイルを app.js より先に読み込む index.html を作ります。
 (() => {
   const ROOMS = ['1', '2', '3'];
   const TTL = 24 * 3600_000;
@@ -9,7 +9,7 @@
   const LIMITS = { author: 40, caption: 600, comment: 300, comments: 300, title: 60 };
   const ROOT = new URL('./', document.currentScript.src); // demo/ のフォルダ
   const BASE = (document.documentElement.dataset.base || '').replace(/\/+$/, '');
-  const SEEDED_KEY = 'inalco.demo.v4'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
+  const SEEDED_KEY = 'inalco.demo.v5'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
 
   // GitHub Pages では /demo/r/1 のような場所を直接開けないので、入口のページが ?path=/r/1 を付けて連れてくる
   const q = new URLSearchParams(location.search);
@@ -128,37 +128,60 @@
     return { status: 201, json: { ...publicMeta(rec.meta, null), deleteKey }, rec };
   }
 
-  // ---------------------------------------------------------------- 最初から入っている見本（tools/build-demo.mjs が作る絵）
+  // ---------------------------------------------------------------- 最初から入っている見本（demo/samples のフリー写真。撮った人は CREDITS.md）
+  // 名前・キャプション・コメントは練習用の作りもの
   const SEEDS = [
     {
-      room: '1', file: 'sample-1.jpg', author: 'Yuki', titleJa: '夕暮れの約束', titleFr: 'La promesse du crépuscule', likes: 4,
-      caption: '留学の最後の日に、セーヌ川のほとりで撮りました。\nPrise au bord de la Seine, le dernier jour de mon échange.',
+      room: '1', file: 'kyoto.jpg', author: 'Sora', titleJa: '夕暮れの塔', titleFr: 'La pagode au crépuscule', likes: 5,
+      caption: '京都・東山。夕方、坂の上から。\nKyoto, Higashiyama, du haut de la pente en fin de journée.',
       comments: [
-        { name: 'Camille', text: '「燃える空」はどう？' },
-        { name: 'Yuki', text: 'Plutôt une promesse… « La promesse du crépuscule » ?' },
-        { name: 'Léa', text: 'Oui ! いいね 🌅' },
+        { name: 'Camille', text: 'On dirait une estampe !' },
+        { name: 'Sora', text: '「夕暮れの塔」でどう？ « La pagode au crépuscule » ?' },
+        { name: 'Léa', text: 'Parfait 👍' },
       ],
     },
     {
-      room: '1', file: 'sample-2.jpg', author: 'Camille', titleJa: '', titleFr: '', likes: 2,
-      caption: '京都の夜、旅館の窓から。\nLa nuit à Kyoto, depuis la fenêtre du ryokan.',
-      comments: [{ name: 'Hana', text: '「真夜中の青」は？' }, { name: 'Camille', text: '« Bleu de minuit »… joli !' }],
+      room: '1', file: 'vinyl.jpg', author: 'Hugo', titleJa: '', titleFr: '', likes: 3,
+      caption: 'L’album que j’écoute en boucle en ce moment. Le soir, ça me calme.\n最近ずっと聴いているアルバム。夜これをかけると落ち着く。',
+      comments: [
+        { name: 'Yuki', text: 'なんのアルバム？' },
+        { name: 'Hugo', text: 'Du jazz japonais des années 80 !' },
+        { name: 'Mio', text: '「琥珀の時間」は？ « L’heure ambrée » ?' },
+      ],
     },
     {
-      room: '2', file: 'sample-3.jpg', author: 'Sora', titleJa: '海辺の朝', titleFr: 'Matin au bord de la mer', likes: 3,
-      caption: 'ブルターニュの海。朝 6 時。\nLa mer en Bretagne, à 6 heures du matin.',
-      comments: [{ name: 'Inès', text: 'On dirait le matin.' }],
+      room: '1', file: 'lawn.jpg', author: 'Mio', titleJa: '芝生の昼休み', titleFr: 'Pause sur la pelouse', likes: 4,
+      caption: '授業のあいだ、芝生で音楽を聴く友だち。\nEntre deux cours, une amie écoute de la musique sur la pelouse.',
+      comments: [{ name: 'Inès', text: 'Ça donne envie de faire pareil ☀️' }],
     },
-    { room: '2', file: 'sample-4.jpg', author: 'Léa', titleJa: '', titleFr: '', likes: 1, caption: '', comments: [] },
     {
-      room: '3', file: 'sample-5.jpg', author: 'Hugo', titleJa: '森の小道', titleFr: 'Le sentier de la forêt', likes: 2,
-      caption: '',
+      room: '2', file: 'tea.jpg', author: 'Léa', titleJa: '', titleFr: '', likes: 2,
+      caption: 'Dimanche pluvieux : un livre commencé et un thé.\n雨の日曜日。読みかけの本と紅茶。',
+      comments: [{ name: 'Hana', text: '「日曜日の窓辺」は？' }, { name: 'Léa', text: '« Fenêtre du dimanche »… j’aime bien.' }],
+    },
+    {
+      room: '2', file: 'rain.jpg', author: 'Yuki', titleJa: '雨の東京駅', titleFr: 'La gare de Tokyo sous la pluie', likes: 4,
+      caption: '帰り道、東京駅の前で。傘がひとつだけ白かった。\nEn rentrant, devant la gare de Tokyo. Un seul parapluie blanc.',
+      comments: [{ name: 'Chloé', text: 'J’adore cette ambiance.' }],
+    },
+    {
+      room: '2', file: 'cd.jpg', author: 'Camille', titleJa: '', titleFr: '', likes: 1,
+      caption: 'Mon tout premier CD, retrouvé chez mes parents.\n実家で見つけた、はじめて買った CD。',
       comments: [],
     },
     {
-      room: '3', file: 'sample-6.jpg', author: 'Mio', titleJa: '街の灯り', titleFr: 'Les lumières de la ville', likes: 5,
-      caption: '雨上がりの渋谷。\nShibuya après la pluie.',
-      comments: [{ name: 'Chloé', text: 'J’adore cette ambiance.' }],
+      room: '3', file: 'cat.jpg', author: 'Inès', titleJa: 'ひなたぼっこ', titleFr: 'Sieste au soleil', likes: 6,
+      caption: 'Mon chat, chaque après-midi à la même place.\nうちの猫。毎日午後、同じ場所で寝ています。',
+      comments: [{ name: 'Sora', text: 'かわいい！ Trop mignon !' }],
+    },
+    { room: '3', file: 'headphones.jpg', author: 'Kenta', titleJa: '', titleFr: '', likes: 2, caption: '', comments: [] },
+    {
+      room: '3', file: 'sunset.jpg', author: 'Chloé', titleJa: '凪', titleFr: 'Mer sans vent', likes: 3,
+      caption: 'Vacances d’été, au bord de la mer.\n夏休み、海辺で。',
+      comments: [
+        { name: 'Yuki', text: '「凪」って知ってる？ C’est quand la mer est sans vent.' },
+        { name: 'Chloé', text: 'J’adore ce mot !' },
+      ],
     },
   ];
 

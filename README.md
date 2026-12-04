@@ -157,7 +157,7 @@ Quick Tunnel の URL は起動のたびに変わるので、**変わらない入
 
 - 画面は `public/` の本番そのもの。サーバーの代わりに `demo/demo-backend.js` がブラウザの中で同じ API を真似します
 - 貼った写真・タイトル・キャプション・コメントは**その端末のブラウザ（IndexedDB）にだけ**保存され、ほかの人には見えません。だれでも気軽に試せます
-- 最初から各展示室に見本の絵（図形で描いたもの）が 2 枚ずつ入っています。上の帯の「やり直す」で最初の状態に戻せます
+- 最初から各展示室に見本の写真（Unsplash のフリー写真。撮った人は `demo/samples/CREDITS.md`）が 3 枚ずつ入っています。風景・レコードや CD・猫・人など。上の帯の「やり直す」で最初の状態に戻せます
 - 本番のボードが止まっているときの入口ページにも、デモへのリンクが出ます
 
 画面や `demo/demo-backend.js` を直したら、**`publish-demo.cmd` をダブルクリック**すると組み立て直して公開します（`gh` と `.env` の `ENTRANCE_REPO` を使います）。
@@ -182,7 +182,7 @@ docker run -p 3000:3000 -v inalco-data:/app/data -e TRUST_PROXY=1 inalco-board
 | 対応する画像形式・変換方法 | `server.js` の `normalize()` |
 | 保存期間 | 環境変数 `TTL_HOURS` |
 | 入口リンクのページ | `entrance/index.html`（反映は `setup-entrance.cmd`） |
-| 練習用デモ（見本の絵・帯の文言・ブラウザ内の API） | `tools/demo.mjs`（見本の絵）、`demo/demo-backend.js`（反映は `publish-demo.cmd`） |
+| 練習用デモ（見本の写真・帯の文言・ブラウザ内の API） | `demo/samples/`（見本の写真）、`tools/demo.mjs`、`demo/demo-backend.js`（反映は `publish-demo.cmd`） |
 
 ## しくみ
 
