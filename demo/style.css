@@ -461,7 +461,6 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; }
 .react:hover, .react-add:hover { color: var(--text); }
 .react-add { min-width: 32px; justify-content: center; padding: 2px 6px; }
 .react-add-icon { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
-.react-add-icon .dot { fill: currentColor; stroke: none; }
 .viewer .reacts { gap: 6px; }
 .viewer .react, .viewer .react-add { min-height: 42px; padding: 4px 10px; background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .16); color: #eee8de; }
 .viewer .react[aria-pressed="true"] { border-color: #d6b37a; background: rgba(214, 179, 122, .18); }
