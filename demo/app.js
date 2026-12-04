@@ -22,7 +22,8 @@ const I18N = {
   lead: ['ルームを選んでください', 'Choisissez votre salle'],
   room: (r) => [`ルーム ${r}`, `Salle ${r}`],
   count: (n) => [`${n} 枚`, `${n} image${n > 1 ? 's' : ''}`],
-  ttlNote: (h) => [`画像は ${h} 時間後に自動で消えます`, `Les images disparaissent automatiquement après ${h} h`],
+  // 実際にはサーバーの TTL_HOURS（ふつう 24 時間）で消える。画面ではイベントの終わりとして伝える
+  ttlNote: () => ['画像はアクティヴィティ終了時に自動で消えます', 'Les images disparaissent automatiquement à la fin de l’activité'],
   addPhotos: ['写真を追加', 'Ajouter des photos'],
   dropNow: ['ドロップしてアップロード', 'Déposez pour envoyer'],
   uploadPw: ['アップロード用パスワード', 'Mot de passe d’envoi'],
