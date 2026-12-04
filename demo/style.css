@@ -368,22 +368,6 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; }
   font-size: 11px;
   font-weight: 700;
 }
-.ccount {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  min-height: 36px;
-  padding: 4px 6px;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.ccount:hover { color: var(--accent); }
-.cc-icon { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .left { flex: none; color: var(--muted); font-size: 12px; }
 .card-del {
@@ -585,7 +569,7 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; }
 }
 .v-stage img { box-shadow: 0 24px 50px -18px rgba(0, 0, 0, .8), 0 0 0 1px rgba(255, 255, 255, .04); touch-action: pinch-zoom; }
 
-/* 右側：解説プレートとコメント（壁の色） */
+/* 右側：解説プレート（壁の色） */
 .v-panel {
   min-height: 0;
   overflow-y: auto;
@@ -635,29 +619,8 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; }
 .title-form input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .title-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
-.v-panel h3 { margin: 22px 0 8px; font-family: var(--serif); font-size: 14px; font-weight: 600; letter-spacing: .06em; color: var(--muted); }
 .v-panel .btn { background: var(--surface); border-color: var(--line); color: var(--text); }
 .v-panel .btn.primary { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
-.comments { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
-.comment { padding: 9px 2px; border-bottom: 1px solid var(--line); }
-.comment:first-child { border-top: 1px solid var(--line); }
-.c-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.c-time { color: var(--muted); font-size: 12px; }
-.c-del { margin-left: auto; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 2px 4px; }
-.c-del:hover { color: var(--danger); }
-.c-text { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
-.comment-form { display: grid; gap: 6px; margin-top: 12px; }
-.comment-form input, .comment-form textarea {
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  font-size: 16px; /* iOS のズームを防ぐ */
-  resize: vertical;
-}
-.comment-form input:focus, .comment-form textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-.comment-form .btn { justify-self: end; }
 
 /* 画面の形ごとの並べ方
    - PC・タブレット横・大きな画面: 左に画像、右に情報（既定）
