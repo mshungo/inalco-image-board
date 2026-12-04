@@ -1,15 +1,15 @@
 // 練習用デモの「サーバー」
 // 本番の server.js と同じ API（/api/...）を、ブラウザの中で真似します。画面（app.js）は本番とまったく同じものです。
-// 写真・タイトル・キャプション・コメントは、この端末のブラウザ（IndexedDB）にだけ保存され、ほかの人には見えません。
+// 写真・タイトル・キャプションは、この端末のブラウザ（IndexedDB）にだけ保存され、ほかの人には見えません。
 // tools/demo.mjs が、このファイルを app.js より先に読み込む index.html を作ります。
 (() => {
   const ROOMS = ['1', '2', '3'];
   const TTL = 24 * 3600_000;
   const MAX_FILE_MB = 30;
-  const LIMITS = { author: 40, caption: 600, comment: 300, comments: 300, title: 60 };
+  const LIMITS = { author: 40, caption: 600, title: 60 };
   const ROOT = new URL('./', document.currentScript.src); // demo/ のフォルダ
   const BASE = (document.documentElement.dataset.base || '').replace(/\/+$/, '');
-  const SEEDED_KEY = 'inalco.demo.v7'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
+  const SEEDED_KEY = 'inalco.demo.v8'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
 
   // GitHub Pages では /demo/r/1 のような場所を直接開けないので、入口のページが ?path=/r/1 を付けて連れてくる
   const q = new URLSearchParams(location.search);
@@ -51,12 +51,11 @@
     String(s ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
   // ---------------------------------------------------------------- 公開用の情報（server.js の publicMeta と同じ形）
   function publicMeta(m, voter) {
-    const { deleteKey, voters, comments, tags, ...rest } = m;
+    const { deleteKey, voters, comments, tags, ...rest } = m; // comments・tags は以前の版の名残
     return {
       ...rest,
       likes: voters.length,
       liked: Boolean(voter && voters.includes(voter)),
-      comments: comments.map(({ key, ...c }) => c),
     };
   }
   // ---------------------------------------------------------------- 画像の変換（ブラウザの canvas で WebP に）
@@ -121,7 +120,6 @@
       expiresAt: createdAt + TTL,
       deleteKey,
       voters: [],
-      comments: [],
     };
     images.set(rec.id, rec);
     await save(rec);
@@ -129,59 +127,41 @@
   }
 
   // ---------------------------------------------------------------- 最初から入っている見本（demo/samples のフリー写真。撮った人は CREDITS.md）
-  // 名前・キャプション・コメントは練習用の作りもの。キャプションとコメントは、書く人が自分の言葉で短く
+  // 名前・キャプションは練習用の作りもの。キャプションは、書く人が自分の言葉で短く
   // （フランス語だけ・日本語だけ・相手の言葉でちょっとチャレンジ、など）。タイトルはみんなで決めて日本語・フランス語の両方
   const SEEDS = [
     {
       room: '1', file: 'kyoto.jpg', author: 'Sora', titleJa: '夕暮れの塔', titleFr: 'La pagode au crépuscule', likes: 5,
       caption: '京都・東山の夕方。',
-      comments: [
-        { name: 'Camille', text: 'On dirait une estampe !' },
-        { name: 'Sora', text: '「夕暮れの塔」はどう？' },
-        { name: 'Léa', text: 'いいね！' },
-      ],
     },
     {
       room: '1', file: 'vinyl.jpg', author: 'Hugo', titleJa: '', titleFr: '', likes: 3,
       caption: 'Mon album du moment 🎶',
-      comments: [
-        { name: 'Yuki', text: 'なんのアルバム？' },
-        { name: 'Hugo', text: 'じゃず です！' },
-      ],
     },
     {
       room: '1', file: 'picnic.jpg', author: 'Mio', titleJa: '秋のピクニック', titleFr: 'Pique-nique d’automne', likes: 4,
       caption: '授業のあと、みんなで公園へ。',
-      comments: [{ name: 'Inès', text: 'Trop bien ☀️' }],
     },
     {
       room: '2', file: 'tea.jpg', author: 'Léa', titleJa: '', titleFr: '', likes: 2,
       caption: 'あめの にちようび。',
-      comments: [{ name: 'Hana', text: '「日曜日の窓辺」は？' }],
     },
     {
       room: '2', file: 'rain.jpg', author: 'Yuki', titleJa: '雨の東京駅', titleFr: 'La gare de Tokyo sous la pluie', likes: 4,
       caption: 'Tokyo, il pleut ☔',
-      comments: [{ name: 'Chloé', text: 'J’adore cette ambiance.' }],
     },
     {
       room: '2', file: 'cd.jpg', author: 'Camille', titleJa: '', titleFr: '', likes: 1,
       caption: 'Mon tout premier CD !',
-      comments: [],
     },
     {
       room: '3', file: 'cat.jpg', author: 'Inès', titleJa: 'ひなたぼっこ', titleFr: 'Sieste au soleil', likes: 6,
       caption: 'Mon chat, toujours à la même place.',
-      comments: [{ name: 'Sora', text: 'かわいい！' }],
     },
-    { room: '3', file: 'headphones.jpg', author: 'Kenta', titleJa: '', titleFr: '', likes: 2, caption: '', comments: [] },
+    { room: '3', file: 'headphones.jpg', author: 'Kenta', titleJa: '', titleFr: '', likes: 2, caption: '' },
     {
       room: '3', file: 'sunset.jpg', author: 'Chloé', titleJa: '凪', titleFr: 'Mer sans vent', likes: 3,
       caption: 'Vacances d’été 🌊',
-      comments: [
-        { name: 'Yuki', text: '「凪」って言葉、知ってる？' },
-        { name: 'Chloé', text: 'なぎ？ きれいな ことば！' },
-      ],
     },
   ];
 
@@ -197,7 +177,6 @@
         const r = await addImage(file, s.room, { author: s.author, caption: s.caption, titleJa: s.titleJa, titleFr: s.titleFr }, { createdAt: created });
         const m = r.rec.meta;
         for (let i = 0; i < s.likes; i++) m.voters.push(`seed-liker-${i}`);
-        s.comments.forEach((c, i) => m.comments.push({ id: randomId(6), name: c.name, text: c.text, createdAt: created + (i + 1) * 60_000, key: null }));
         m.deleteKey = null; // 見本は誰のものでもない（消せない）
         r.rec.sampleAge = Date.now() - created; // 見本は開くたびに「少し前の投稿」に見せる（24 時間で消えない）
         await save(r.rec);
@@ -320,24 +299,6 @@
         else if (body?.like === false && i !== -1) m.voters.splice(i, 1);
         await save(rec); // イイネは updatedAt を変えない（本番と同じ）
         return ok({ likes: m.voters.length, liked: m.voters.includes(voter) });
-      }
-      if (method === 'POST' && sub === '/comments') {
-        const text = multiLine(body?.text, LIMITS.comment);
-        if (!text) return err(400, 'empty');
-        if (m.comments.length >= LIMITS.comments) return err(409, 'too_many');
-        const key = randomId(18);
-        const c = { id: randomId(6), name: oneLine(body?.name, LIMITS.author), text, createdAt: Date.now(), key };
-        m.comments.push(c);
-        await touch(rec);
-        return ok({ commentId: c.id, commentKey: key, image: publicMeta(m, voter) }, 201);
-      }
-      if ((p = sub.match(/^\/comments\/([\w-]+)$/)) && method === 'DELETE') {
-        const i = m.comments.findIndex((x) => x.id === p[1]);
-        if (i === -1) return err(404, 'not_found');
-        if (!m.comments[i].key || h.get('x-comment-key') !== m.comments[i].key) return err(403, 'forbidden');
-        m.comments.splice(i, 1);
-        await touch(rec);
-        return { status: 204, json: null };
       }
     }
     return err(404, 'not_found');

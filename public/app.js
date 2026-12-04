@@ -86,12 +86,6 @@ const I18N = {
   saved: ['保存しました', 'Enregistré'],
   saveFail: ['保存できませんでした', 'Échec de l’enregistrement'],
   removeFile: ['外す', 'Retirer'],
-  comments: ['コメント', 'Commentaires'],
-  commentPh: ['コメントを書く…', 'Écrire un commentaire…'],
-  namePh: ['お名前（任意）', 'Nom (facultatif)'],
-  send: ['送信', 'Envoyer'],
-  commentFail: ['コメントを送れませんでした', 'Impossible d’envoyer le commentaire'],
-  confirmDelComment: ['このコメントを削除しますか？', 'Supprimer ce commentaire ?'],
   err: {
     too_big: (mb) => [`ファイルが大きすぎます（上限 ${mb}MB）`, `Fichier trop volumineux (max ${mb} Mo)`],
     not_image: ['画像ファイルではないようです', 'Ce fichier ne semble pas être une image'],
@@ -135,7 +129,6 @@ const state = {
   offset: 0, // サーバー時刻 - 端末時刻
   viewerId: null,
   keys: loadStore('inalco.keys'), // 自分がアップロードした画像の削除・編集キー
-  ckeys: loadStore('inalco.ckeys'), // 自分が書いたコメントの削除キー
   voter: loadVoter(),
   sort: localStorage.getItem('inalco.sort') === 'top' ? 'top' : 'new',
 };
@@ -185,11 +178,6 @@ function remaining(m) {
   return { short: `⏳ ${h}:${pad2(min)}`, long: t('leftTitle', h, min) };
 }
 
-const fmtTime = (ts) => {
-  const d = new Date(ts);
-  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-};
-
 let toastTimer;
 function toast(msg) {
   const box = $('#toast');
@@ -221,8 +209,6 @@ function applyTexts() {
     bi($('#roomTitle'), 'room', state.room);
     document.title = `${t('room', state.room)} — INALCO`;
   }
-  $('#cText').placeholder = t('commentPh');
-  $('#cName').placeholder = t('namePh');
   $('#tJa').placeholder = t('titleJaPh');
   $('#tFr').placeholder = t('titleFrPh');
   $('#vLike').title = t('like');
@@ -460,12 +446,7 @@ function card(m) {
   by.append(left);
   plaque.append(by);
   const actions = el('div', 'p-actions');
-  const cc = el('button', 'ccount');
-  cc.type = 'button';
-  cc.title = t('comments');
-  cc.append(iconSvg('M4 5h16v11H8l-4 4z'), el('span', null, String(m.comments?.length || 0)));
-  cc.addEventListener('click', () => openViewer(m.id, true, 'comment'));
-  actions.append(cc, likeButton(m));
+  actions.append(likeButton(m));
   plaque.append(actions);
   li.append(plaque);
 
@@ -478,17 +459,6 @@ function card(m) {
     li.append(del);
   }
   return li;
-}
-
-function iconSvg(d) {
-  const s = document.createElementNS(SVG_NS, 'svg');
-  s.setAttribute('viewBox', '0 0 24 24');
-  s.setAttribute('aria-hidden', 'true');
-  s.setAttribute('class', 'cc-icon');
-  const p = document.createElementNS(SVG_NS, 'path');
-  p.setAttribute('d', d);
-  s.append(p);
-  return s;
 }
 
 function replaceCard(m) {
@@ -1030,16 +1000,14 @@ function setupUpload() {
   });
 }
 
-// ------------------------------------------------------------ ビューア（画像・タイトル・タグ・コメント）
+// ------------------------------------------------------------ ビューア（画像・タイトル・キャプション）
 const viewer = $('#viewer');
 const roomPath = () => `${BASE}/r/${encodeURIComponent(state.room)}`;
 
-// focus: 'comment' ならコメント欄へ
-function openViewer(id, push = true, focus = null) {
+function openViewer(id, push = true) {
   if (!byId(id)) return;
   if (push) history.pushState({ id }, '', `${roomPath()}/i/${id}`);
   showViewer(id);
-  if (focus === 'comment') setTimeout(() => $('#cText').focus(), 50);
 }
 
 function showViewer(id) {
@@ -1082,11 +1050,7 @@ function showViewer(id) {
   const i = list.findIndex((x) => x.id === id);
   $('#vPrev').hidden = i <= 0;
   $('#vNext').hidden = i < 0 || i >= list.length - 1;
-  if (changed) {
-    $('#cText').value = '';
-    $('#cName').value = myName();
-    $('.v-panel').scrollTop = 0;
-  }
+  if (changed) $('.v-panel').scrollTop = 0;
   renderPanel(m);
 }
 
@@ -1105,25 +1069,6 @@ function renderPanel(m) {
   // キャプションと名前は、投稿した人（とオーサー）だけ
   $('#vEdit').hidden = !canEdit(m);
   bi($('#vEdit'), m.caption ? 'edit' : 'addCaption');
-
-  const comments = m.comments || [];
-  $('#vCount').textContent = comments.length ? `(${comments.length})` : '';
-  $('#vComments').replaceChildren(
-    ...comments.map((c) => {
-      const li = el('li', 'comment');
-      const head = el('div', 'c-head');
-      head.append(el('strong', null, authorLabel(c.name)), el('span', 'c-time', fmtTime(c.createdAt)));
-      if (state.me.admin || state.ckeys[c.id]) {
-        const x = el('button', 'c-del', '✕');
-        x.type = 'button';
-        x.title = t('del');
-        x.addEventListener('click', () => deleteComment(m, c));
-        head.append(x);
-      }
-      li.append(head, el('p', 'c-text', c.text));
-      return li;
-    }),
-  );
 }
 
 $('#vEdit').addEventListener('click', () => {
@@ -1175,53 +1120,6 @@ $('#titleForm').addEventListener('submit', async (e) => {
   applyServerImage(r.data.image);
   toast(t('saved'));
 });
-
-$('#commentForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const id = state.viewerId;
-  const text = $('#cText').value.trim();
-  if (!id || !text) return;
-  const name = $('#cName').value.trim();
-  setMyName(name);
-  const btn = $('#commentForm button[type="submit"]');
-  btn.disabled = true;
-  const r = await api(`/api/images/${id}/comments`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Voter': state.voter },
-    body: JSON.stringify({ name, text }),
-  });
-  btn.disabled = false;
-  if (!r.ok) return toast(r.data?.error === 'rate' ? errText('rate') : t('commentFail'));
-  const m = byId(id);
-  state.ckeys[r.data.commentId] = { key: r.data.commentKey, exp: m?.expiresAt ?? Date.now() + 86400_000 };
-  saveStore('inalco.ckeys', state.ckeys);
-  $('#cText').value = '';
-  applyServerImage(r.data.image);
-  const list = $('#vComments');
-  list.lastElementChild?.scrollIntoView({ block: 'nearest' });
-});
-
-// Enter で送信、Shift+Enter で改行（日本語入力の変換中は送信しない）
-$('#cText').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-    e.preventDefault();
-    $('#commentForm').requestSubmit();
-  }
-});
-
-async function deleteComment(m, c) {
-  if (!confirm(pair('confirmDelComment').join('\n'))) return;
-  const headers = {};
-  if (state.ckeys[c.id]) headers['X-Comment-Key'] = state.ckeys[c.id].key;
-  const r = await api(`/api/images/${m.id}/comments/${c.id}`, { method: 'DELETE', headers });
-  if (!r.ok && r.status !== 404) return toast(errText(r.data?.error || 'forbidden'));
-  delete state.ckeys[c.id];
-  saveStore('inalco.ckeys', state.ckeys);
-  m.comments = (m.comments || []).filter((x) => x.id !== c.id);
-  replaceCard(m);
-  if (state.viewerId === m.id) renderPanel(m);
-  loadImages();
-}
 
 function closeViewer(push = true) {
   if (viewer.hidden) return;
