@@ -69,14 +69,21 @@ const isLive = (m) => m.expiresAt > Date.now();
 // voter: 閲覧者の投票者IDのハッシュ（その人がイイネ済みかを返すため）
 function publicMeta(m, voter = null) {
   // proposals / titleVotes / tags / comments は以前の版（タイトル案と投票・タグ・コメント）の名残。出さない
-  const { deleteKeyHash, voters = [], reactions = {}, comments, proposals, titleVotes, tags, ...rest } = m;
+  const { deleteKeyHash, voters = [], reactions = {}, cheers = {}, comments, proposals, titleVotes, tags, ...rest } = m;
   return {
     ...rest,
     likes: voters.length,
     liked: Boolean(voter && voters.includes(voter)),
     ...reactionInfo(reactions, voter),
+    cheers: cheerTotal(cheers),
+    myCheers: (voter && cheers[voter]) || 0,
   };
 }
+
+// 連打ボタン（🎉）。何回でも押せるが、数に入るのは 1 人 1 枚につき CHEER_MAX 回まで
+// cheers は { 投票者IDのハッシュ: 回数 }
+const CHEER_MAX = 50;
+const cheerTotal = (cheers) => Object.values(cheers).reduce((a, n) => a + n, 0);
 
 // ハート以外の絵文字のリアクション。1 人が同じ絵文字を押せるのは 1 回（もう一度押すと取り消し）
 // reactions は { 絵文字: [投票者IDのハッシュ…] }。画面には数と、自分が押した絵文字だけを返す
@@ -156,6 +163,7 @@ async function loadExisting() {
       if (meta.id !== e.name) throw new Error('id mismatch');
       if (!Array.isArray(meta.voters)) meta.voters = [];
       if (!meta.reactions || typeof meta.reactions !== 'object') meta.reactions = {};
+      if (!meta.cheers || typeof meta.cheers !== 'object') meta.cheers = {};
       meta.caption ??= '';
       meta.titleJa ??= '';
       meta.titleFr ??= '';
@@ -366,6 +374,7 @@ async function processFile(file, room, { author, caption, titleJa, titleFr }) {
       deleteKeyHash: sha256(deleteKey).toString('hex'),
       voters: [],
       reactions: {},
+      cheers: {},
     };
     await fs.writeFile(path.join(dir, 'meta.json'), JSON.stringify(meta));
     images.set(id, meta);
@@ -422,6 +431,12 @@ function notifyLike(m) {
 function notifyReact(m) {
   const data = JSON.stringify({ id: m.id, reactions: reactionInfo(m.reactions, null).reactions });
   for (const res of listeners.get(m.room) || []) res.write(`event: react\ndata: ${data}\n\n`);
+}
+
+// 連打の数も、数だけを送る
+function notifyCheer(m) {
+  const data = JSON.stringify({ id: m.id, cheers: cheerTotal(m.cheers) });
+  for (const res of listeners.get(m.room) || []) res.write(`event: cheer\ndata: ${data}\n\n`);
 }
 
 // ---------------------------------------------------------------- アクセス制限
@@ -488,6 +503,7 @@ app.get('/api/config', (req, res) => {
     passwordLogin: Boolean(config.adminPassword),
     realtime: config.realtime,
     reactions: REACTIONS,
+    cheerMax: CHEER_MAX,
   });
 });
 
@@ -618,6 +634,24 @@ app.post('/api/images/:id/react', express.json({ limit: '1kb' }), async (req, re
     notifyReact(m);
   }
   res.json(reactionInfo(m.reactions, voter));
+});
+
+// 連打（{ n: 押した回数 }。画面側で少しまとめてから送る）
+app.post('/api/images/:id/cheer', express.json({ limit: '1kb' }), async (req, res) => {
+  const m = getLive(req.params.id);
+  if (!m) return res.status(404).json({ error: 'not_found' });
+  const voter = voterOf(req);
+  if (!voter) return res.status(400).json({ error: 'voter' });
+  if (!rateOk(`cheer:${req.ip}`, 600)) return res.status(429).json({ error: 'rate' });
+  const n = Math.max(0, Math.min(CHEER_MAX, Math.floor(Number(req.body?.n) || 0)));
+  const mine = m.cheers[voter] || 0;
+  const add = Math.min(n, CHEER_MAX - mine);
+  if (add > 0 && Object.keys(m.cheers).length < 20000) {
+    m.cheers[voter] = mine + add;
+    await saveMeta(m);
+    notifyCheer(m);
+  }
+  res.json({ cheers: cheerTotal(m.cheers), myCheers: m.cheers[voter] || 0 });
 });
 
 // 削除できるのは、アップロードした本人（削除キーを持つ端末）とオーサーだけ

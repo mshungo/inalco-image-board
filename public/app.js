@@ -70,6 +70,7 @@ const I18N = {
   like: ['イイネ', 'J’aime'],
   likeFail: ['イイネできませんでした', 'Impossible d’enregistrer le « j’aime »'],
   react: ['絵文字を送る', 'Réagir avec un emoji'],
+  cheer: ['連打で盛り上げる', 'Tapez pour applaudir'],
   reactFail: ['絵文字を送れませんでした', 'Impossible d’envoyer la réaction'],
   confirmCount: (n) => [`${n} 枚をアップロード`, `Envoyer ${n} image${n > 1 ? 's' : ''}`],
   yourName: ['お名前', 'Votre nom'],
@@ -371,6 +372,13 @@ async function fetchImages() {
         continue;
       }
       if (!reactPending(m.id) && !sameReacts(old, m)) onRemoteReact(m);
+      if (!cheerQueue.has(m.id) && (old.cheers || 0) !== (m.cheers || 0)) {
+        if ((m.cheers || 0) > (old.cheers || 0)) onRemoteCheer(m);
+        else {
+          old.cheers = m.cheers;
+          refreshCheers(m.id);
+        }
+      }
       if (pendingLikes.has(m.id)) continue;
       if (old.liked !== m.liked) {
         old.liked = m.liked;
@@ -449,7 +457,7 @@ function card(m) {
   by.append(left);
   plaque.append(by);
   const actions = el('div', 'p-actions');
-  actions.append(likeButton(m), reactionBar(m));
+  actions.append(likeButton(m), cheerButton(m), reactionBar(m));
   plaque.append(actions);
   li.append(plaque);
 
@@ -604,7 +612,8 @@ function burstHearts(origin, { count = 9, size = 22, spread = 46, height = 170 }
     st.setProperty('--y', `${y}px`);
     st.setProperty('--s', `${size * (0.55 + Math.random() * 0.8)}px`);
     st.setProperty('--dx', `${(Math.random() * 2 - 1) * spread * calm}px`);
-    st.setProperty('--h', `${height * calm * (0.65 + Math.random() * 0.7)}px`);
+    // 画面のいちばん上にあるボタン（スマホのビューアなど）からは、上ではなく下へ舞わせる
+    st.setProperty('--h', `${(y < 160 ? -1 : 1) * height * calm * (0.65 + Math.random() * 0.7)}px`);
     st.setProperty('--r', reduce ? '0deg' : `${(Math.random() * 2 - 1) * 38}deg`);
     st.setProperty('--d', `${1.2 + Math.random() * 1}s`);
     st.setProperty('--c', HEART_COLORS[Math.floor(Math.random() * HEART_COLORS.length)]);
@@ -817,7 +826,8 @@ function burstEmoji(origin, emoji, { count = 7, size = 24, spread = 40, height =
     st.setProperty('--y', `${y}px`);
     st.setProperty('--s', `${size * (0.6 + Math.random() * 0.7)}px`);
     st.setProperty('--dx', `${(Math.random() * 2 - 1) * spread * calm}px`);
-    st.setProperty('--h', `${height * calm * (0.65 + Math.random() * 0.7)}px`);
+    // 画面のいちばん上にあるボタン（スマホのビューアなど）からは、上ではなく下へ舞わせる
+    st.setProperty('--h', `${(y < 160 ? -1 : 1) * height * calm * (0.65 + Math.random() * 0.7)}px`);
     st.setProperty('--r', reduce ? '0deg' : `${(Math.random() * 2 - 1) * 30}deg`);
     st.setProperty('--d', `${1.2 + Math.random() * 1}s`);
     st.animationDelay = `${i === 0 ? 0 : Math.random() * 0.35}s`;
@@ -873,6 +883,127 @@ function onRemoteReact({ id, reactions, myReactions }) {
     for (const b of document.querySelectorAll(`[data-react-id="${id}"] .react[data-emoji="${e}"]`)) {
       const r = b.getBoundingClientRect();
       if (r.width && r.bottom > 0 && r.top < innerHeight) burstEmoji(b, e, { count: 3, size: 16, height: 110, spread: 24 });
+    }
+  }
+}
+
+// ------------------------------------------------------------ 連打ボタン（🎉）
+// 押すたびに紙吹雪。速く連打するほど量が増え、「×12」のようにコンボが出る
+// 数に入るのは 1 人 1 枚につき cheerMax 回まで（それ以上はアニメーションだけ）
+const CHEER_PARTS = ['🎉', '✨', '🎊', '💫', '🌟', '🎶', '🌿', '🌙'];
+const cheerMax = () => state.config?.cheerMax ?? 50;
+const cheerQueue = new Map(); // id -> まだ送っていない回数
+let cheerTimer = null;
+let combo = { id: null, n: 0, at: 0 };
+
+function cheerButton(m) {
+  const b = el('button', 'cheer');
+  b.type = 'button';
+  b.dataset.cheerId = m.id;
+  b.append(el('span', 'cheer-e', '🎉'), el('span', 'cheer-n'));
+  paintCheer(b, m);
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    cheer(b.dataset.cheerId, b);
+  });
+  return b;
+}
+
+function paintCheer(b, m) {
+  const n = m.cheers || 0;
+  b.querySelector('.cheer-n').textContent = n;
+  b.title = t('cheer');
+  b.setAttribute('aria-label', `${t('cheer')} ${n}`);
+  b.classList.toggle('mine', (m.myCheers || 0) > 0);
+}
+
+function refreshCheers(id) {
+  const m = byId(id);
+  if (!m) return;
+  for (const b of document.querySelectorAll(`[data-cheer-id="${id}"]`)) paintCheer(b, m);
+}
+
+function cheer(id, origin) {
+  const m = byId(id);
+  if (!m) return;
+  const now = Date.now();
+  combo = combo.id === id && now - combo.at < 700 ? { id, n: combo.n + 1, at: now } : { id, n: 1, at: now };
+  cheerBurst(origin, combo.n);
+  origin.classList.remove('pop');
+  void origin.offsetWidth; // アニメーションを最初から再生し直す
+  origin.classList.add('pop');
+  if ((m.myCheers || 0) < cheerMax()) {
+    m.myCheers = (m.myCheers || 0) + 1;
+    m.cheers = (m.cheers || 0) + 1;
+    cheerQueue.set(id, (cheerQueue.get(id) || 0) + 1);
+    refreshCheers(id);
+    clearTimeout(cheerTimer);
+    cheerTimer = setTimeout(sendCheers, 600);
+  }
+}
+
+// 連打が止まってから、まとめて送る
+async function sendCheers() {
+  const batch = [...cheerQueue];
+  cheerQueue.clear();
+  for (const [id, n] of batch) {
+    const r = await api(`/api/images/${id}/cheer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Voter': state.voter },
+      body: JSON.stringify({ n }),
+    });
+    const m = byId(id);
+    if (!m || cheerQueue.has(id)) continue;
+    if (r.ok) {
+      m.cheers = r.data.cheers;
+      m.myCheers = r.data.myCheers;
+      refreshCheers(id);
+    } else if (r.status !== 404) loadImages();
+  }
+}
+
+// コンボが続くほど、たくさん・大きく・高く。10 回ごとに大きな輪
+function cheerBurst(origin, n) {
+  const r = origin.getBoundingClientRect();
+  const x = r.left + r.width / 2;
+  const y = r.top + r.height / 2;
+  const level = Math.min(n, 30);
+  // 画面に舞っている数が多すぎると重くなるので、上限を超えた分は出さない
+  const count = Math.min(3 + Math.floor(level / 2), Math.max(0, 240 - $('#hearts').childElementCount));
+  for (let i = 0; i < count; i++) {
+    const e = CHEER_PARTS[Math.floor(Math.random() * CHEER_PARTS.length)];
+    burstEmoji({ x, y }, e, { count: 1, size: 18 + level * 0.6, spread: 30 + level * 4, height: 120 + level * 8 });
+  }
+  if (n >= 2) {
+    const c = el('span', 'combo', `×${n}`);
+    c.style.setProperty('--x', `${x}px`);
+    c.style.setProperty('--y', `${y < 160 ? y + 70 : y - 26}px`);
+    c.style.setProperty('--k', String(1 + Math.min(n, 40) / 40));
+    c.addEventListener('animationend', () => c.remove());
+    $('#hearts').append(c);
+  }
+  if (n % 10 === 0) {
+    const ring = el('span', 'cheer-ring');
+    ring.style.setProperty('--x', `${x}px`);
+    ring.style.setProperty('--y', `${y}px`);
+    ring.addEventListener('animationend', () => ring.remove());
+    $('#hearts').append(ring);
+    for (let i = 0; i < 16; i++) burstEmoji({ x, y }, CHEER_PARTS[i % CHEER_PARTS.length], { count: 1, size: 30, spread: 160, height: 260 });
+  }
+}
+
+// 他の人の連打（増えた分だけ、見えているボタンから小さく出す）
+function onRemoteCheer({ id, cheers }) {
+  const m = byId(id);
+  if (!m || cheerQueue.has(id) || (m.cheers || 0) >= cheers) return;
+  const more = cheers - (m.cheers || 0);
+  m.cheers = cheers;
+  refreshCheers(id);
+  for (const b of document.querySelectorAll(`[data-cheer-id="${id}"]`)) {
+    const r = b.getBoundingClientRect();
+    if (!r.width || r.bottom < 0 || r.top > innerHeight) continue;
+    for (let i = 0; i < Math.min(more, 6); i++) {
+      burstEmoji(b, CHEER_PARTS[Math.floor(Math.random() * CHEER_PARTS.length)], { count: 1, size: 16, spread: 26, height: 110 });
     }
   }
 }
@@ -1261,6 +1392,8 @@ function showViewer(id) {
   $('#vDelete').hidden = !canEdit(m);
   $('#vLike').dataset.likeId = m.id;
   paintLike($('#vLike'), m);
+  $('#vCheer').dataset.cheerId = m.id;
+  paintCheer($('#vCheer'), m);
   $('#vReacts').dataset.reactId = m.id;
   paintReacts($('#vReacts'), m);
   const list = visibleImages();
@@ -1377,6 +1510,7 @@ $('#vDelete').addEventListener('click', () => {
   if (m) deleteImage(m);
 });
 $('#vLike').addEventListener('click', (e) => toggleLike(e.currentTarget.dataset.likeId, e.currentTarget));
+$('#vCheer').addEventListener('click', (e) => cheer(e.currentTarget.dataset.cheerId, e.currentTarget));
 
 // 画像をダブルクリック / ダブルタップでイイネ
 let lastGesture = 0;
@@ -1451,6 +1585,12 @@ function listen() {
       alive();
       try {
         onRemoteLike(JSON.parse(e.data));
+      } catch {}
+    });
+    es.addEventListener('cheer', (e) => {
+      alive();
+      try {
+        onRemoteCheer(JSON.parse(e.data));
       } catch {}
     });
     es.addEventListener('react', (e) => {

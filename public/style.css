@@ -466,6 +466,68 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; }
 .viewer .react[aria-pressed="true"] { border-color: #d6b37a; background: rgba(214, 179, 122, .18); }
 .viewer .react-e { font-size: 17px; }
 .viewer .react-add-icon { width: 21px; height: 21px; }
+/* 連打ボタン（🎉） */
+.cheer {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 32px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation; /* 連打でズームしない */
+  user-select: none;
+}
+.cheer:hover, .cheer.mine { color: var(--text); }
+.cheer-e { display: inline-block; font-size: 15px; line-height: 1; }
+.cheer.pop .cheer-e { animation: cheer-pop .35s cubic-bezier(.2, 1.8, .4, 1); }
+@keyframes cheer-pop {
+  0% { transform: scale(1) rotate(0); }
+  40% { transform: scale(1.45) rotate(-12deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+.viewer .cheer { min-height: 42px; padding: 4px 12px 4px 10px; background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .16); color: #eee8de; }
+.viewer .cheer-e { font-size: 18px; }
+/* コンボ「×12」と、10 回ごとの輪 */
+.combo {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font: 700 calc(15px * var(--k)) / 1 var(--serif);
+  color: var(--gold);
+  text-shadow: 0 1px 0 #fff, 0 2px 8px rgba(0, 0, 0, .25);
+  white-space: nowrap;
+  animation: combo-up .8s ease-out both;
+}
+@keyframes combo-up {
+  0% { transform: translate(calc(var(--x) - 50%), var(--y)) scale(.4); opacity: 0; }
+  20% { transform: translate(calc(var(--x) - 50%), calc(var(--y) - 8px)) scale(1.15); opacity: 1; }
+  100% { transform: translate(calc(var(--x) - 50%), calc(var(--y) - 46px)) scale(1); opacity: 0; }
+}
+.cheer-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 160px;
+  height: 160px;
+  margin: -80px 0 0 -80px;
+  border: 3px solid var(--gold);
+  border-radius: 50%;
+  animation: cheer-ring .7s ease-out both;
+}
+@keyframes cheer-ring {
+  0% { transform: translate(var(--x), var(--y)) scale(.1); opacity: .9; }
+  100% { transform: translate(var(--x), var(--y)) scale(1.6); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .cheer-ring { display: none; } }
+
 /* 絵文字を選ぶ小さな窓 */
 .react-picker {
   position: fixed;
