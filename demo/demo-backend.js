@@ -9,7 +9,7 @@
   const LIMITS = { author: 40, caption: 600, title: 60 };
   const ROOT = new URL('./', document.currentScript.src); // demo/ のフォルダ
   const BASE = (document.documentElement.dataset.base || '').replace(/\/+$/, '');
-  const SEEDED_KEY = 'inalco.demo.v10'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
+  const SEEDED_KEY = 'inalco.demo.v11'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
 
   // GitHub Pages では /demo/r/1 のような場所を直接開けないので、入口のページが ?path=/r/1 を付けて連れてくる
   const q = new URLSearchParams(location.search);
@@ -51,14 +51,17 @@
     String(s ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
   // ---------------------------------------------------------------- 公開用の情報（server.js の publicMeta と同じ形）
   function publicMeta(m, voter) {
-    const { deleteKey, voters, reactions = {}, comments, tags, ...rest } = m; // comments・tags は以前の版の名残
+    const { deleteKey, voters, reactions = {}, cheers = {}, comments, tags, ...rest } = m; // comments・tags は以前の版の名残
     return {
       ...rest,
       likes: voters.length,
       liked: Boolean(voter && voters.includes(voter)),
       ...reactionInfo(reactions, voter),
+      cheers: Object.values(cheers).reduce((a, n) => a + n, 0),
+      myCheers: (voter && cheers[voter]) || 0,
     };
   }
+  const CHEER_MAX = 50; // 連打ボタン（server.js と同じ）
   // ハート以外の絵文字のリアクション（server.js と同じ）
   const REACTIONS = ['🌿', '☕', '🎧', '🌙', '🌊', '✨'];
   function reactionInfo(reactions, voter) {
@@ -134,6 +137,7 @@
       deleteKey,
       voters: [],
       reactions: {},
+      cheers: {},
     };
     images.set(rec.id, rec);
     await save(rec);
@@ -145,7 +149,7 @@
   // （フランス語だけ・日本語だけ・相手の言葉でちょっとチャレンジ、など）。タイトルはみんなで決めて日本語・フランス語の両方
   const SEEDS = [
     {
-      room: '1', file: 'kyoto.jpg', reacts: { '🌙': 3, '✨': 1 }, author: 'Sora', titleJa: '夕暮れの塔', titleFr: 'La pagode au crépuscule', likes: 5,
+      room: '1', file: 'kyoto.jpg', cheers: 24, reacts: { '🌙': 3, '✨': 1 }, author: 'Sora', titleJa: '夕暮れの塔', titleFr: 'La pagode au crépuscule', likes: 5,
       caption: '京都・東山の夕方。',
     },
     {
@@ -153,7 +157,7 @@
       caption: 'Mon album du moment 🎶',
     },
     {
-      room: '1', file: 'picnic.jpg', reacts: { '🌿': 2, '✨': 1 }, author: 'Mio', titleJa: '秋のピクニック', titleFr: 'Pique-nique d’automne', likes: 4,
+      room: '1', file: 'picnic.jpg', cheers: 37, reacts: { '🌿': 2, '✨': 1 }, author: 'Mio', titleJa: '秋のピクニック', titleFr: 'Pique-nique d’automne', likes: 4,
       caption: '授業のあと、みんなで公園へ。',
     },
     {
@@ -161,7 +165,7 @@
       caption: 'あめの にちようび。',
     },
     {
-      room: '2', file: 'rain.jpg', author: 'Yuki', titleJa: '雨の東京駅', titleFr: 'La gare de Tokyo sous la pluie', likes: 4,
+      room: '2', file: 'rain.jpg', cheers: 8, author: 'Yuki', titleJa: '雨の東京駅', titleFr: 'La gare de Tokyo sous la pluie', likes: 4,
       caption: 'Tokyo, il pleut ☔',
     },
     {
@@ -169,7 +173,7 @@
       caption: 'Mon tout premier CD !',
     },
     {
-      room: '3', file: 'cat.jpg', reacts: { '☕': 3, '🌿': 1 }, author: 'Inès', titleJa: 'ひなたぼっこ', titleFr: 'Sieste au soleil', likes: 6,
+      room: '3', file: 'cat.jpg', cheers: 15, reacts: { '☕': 3, '🌿': 1 }, author: 'Inès', titleJa: 'ひなたぼっこ', titleFr: 'Sieste au soleil', likes: 6,
       caption: 'Mon chat, toujours à la même place.',
     },
     { room: '3', file: 'headphones.jpg', author: 'Kenta', titleJa: '', titleFr: '', likes: 2, caption: '' },
@@ -191,6 +195,7 @@
         const r = await addImage(file, s.room, { author: s.author, caption: s.caption, titleJa: s.titleJa, titleFr: s.titleFr }, { createdAt: created });
         const m = r.rec.meta;
         for (let i = 0; i < s.likes; i++) m.voters.push(`seed-liker-${i}`);
+        if (s.cheers) m.cheers = { 'seed-cheerer': s.cheers };
         for (const [e, n] of Object.entries(s.reacts || {})) m.reactions[e] = Array.from({ length: n }, (_, i) => `seed-reactor-${i}`);
         m.deleteKey = null; // 見本は誰のものでもない（消せない）
         r.rec.sampleAge = Date.now() - created; // 見本は開くたびに「少し前の投稿」に見せる（24 時間で消えない）
@@ -256,7 +261,7 @@
   async function handle(method, path, h, body) {
     let p;
     if (method === 'GET' && path === '/api/config') {
-      return ok({ ttlHours: 24, maxFileMb: MAX_FILE_MB, rooms: ROOMS, uploadPasswordRequired: false, githubLogin: false, passwordLogin: false, realtime: 'poll', reactions: REACTIONS, demo: true });
+      return ok({ ttlHours: 24, maxFileMb: MAX_FILE_MB, rooms: ROOMS, uploadPasswordRequired: false, githubLogin: false, passwordLogin: false, realtime: 'poll', reactions: REACTIONS, cheerMax: CHEER_MAX, demo: true });
     }
     if (method === 'GET' && path === '/api/me') return ok({ admin: false, login: null });
     if (method === 'GET' && path === '/api/rooms') {
@@ -306,6 +311,17 @@
         m.titleBy = m.titleJa || m.titleFr ? oneLine(b.name, LIMITS.author) : '';
         m.titleAt = Date.now();
         return done();
+      }
+      if (method === 'POST' && sub === '/cheer') {
+        if (!voter) return err(400, 'voter');
+        m.cheers ||= {};
+        const n = Math.max(0, Math.min(CHEER_MAX, Math.floor(Number(body?.n) || 0)));
+        const mine = m.cheers[voter] || 0;
+        const add = Math.min(n, CHEER_MAX - mine);
+        if (add > 0) m.cheers[voter] = mine + add;
+        await save(rec);
+        const pm = publicMeta(m, voter);
+        return ok({ cheers: pm.cheers, myCheers: pm.myCheers });
       }
       if (method === 'POST' && sub === '/react') {
         if (!voter) return err(400, 'voter');
