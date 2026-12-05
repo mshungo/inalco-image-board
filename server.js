@@ -66,12 +66,30 @@ const safeEqual = (a, b) => crypto.timingSafeEqual(sha256(a), sha256(b));
 const dirOf = (id) => path.join(config.dataDir, id);
 const isLive = (m) => m.expiresAt > Date.now();
 
-// voter: 閲覧者の投票者IDのハッシュ（その人がイイネ済みかを返すため）
+// voter: 閲覧者の投票者IDのハッシュ（その人がイイネ済みか、自分の写真かを返すため）
 function publicMeta(m, voter = null) {
-  // proposals / titleVotes / tags / comments は以前の版（タイトル案と投票・タグ・コメント）の名残。出さない
-  const { deleteKeyHash, voters = [], reactions = {}, cheers = {}, comments, proposals, titleVotes, tags, ...rest } = m;
+  // proposals / titleVotes / tags / comments / titleBy / titleAt は以前の版の名残。出さない
+  const {
+    deleteKeyHash, ownerVoter, voters = [], reactions = {}, cheers = {}, ideas = [],
+    comments, proposals, titleVotes, tags, titleBy, titleAt, ...rest
+  } = m;
+  const top = topIdea(ideas);
   return {
     ...rest,
+    titleJa: top?.ja || '',
+    titleFr: top?.fr || '',
+    ideas: ideas.map((x) => ({
+      id: x.id,
+      ja: x.ja,
+      fr: x.fr,
+      by: x.by,
+      at: x.at,
+      initial: Boolean(x.initial),
+      votes: x.voters.length,
+      voted: Boolean(voter && x.voters.includes(voter)),
+      own: Boolean(voter && x.byVoter === voter),
+    })),
+    mine: Boolean(voter && ownerVoter === voter),
     likes: voters.length,
     liked: Boolean(voter && voters.includes(voter)),
     ...reactionInfo(reactions, voter),
@@ -79,6 +97,24 @@ function publicMeta(m, voter = null) {
     myCheers: (voter && cheers[voter]) || 0,
   };
 }
+
+// タイトル案（日本語／フランス語）。みんなが出し、いいと思う案に +1。票がいちばん多い案がタイトルになる
+// ideas は [{ id, ja, fr, by: 名前, at, byVoter: 出した人, voters: [+1 した人], initial: アップロード時の仮タイトル }]
+// 票が同じなら先に出た案（仮タイトルがいちばん先）
+const IDEA_MAX = 40;
+function topIdea(ideas) {
+  let best = null;
+  for (const x of ideas) if (!best || x.voters.length > best.voters.length) best = x;
+  return best;
+}
+function cleanIdeas(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((x) => x && typeof x.id === 'string' && (x.ja || x.fr))
+    .map((x) => ({ ...x, voters: Array.isArray(x.voters) ? x.voters : [] }))
+    .sort((a, b) => (b.initial ? 1 : 0) - (a.initial ? 1 : 0) || a.at - b.at);
+}
+const newIdeaId = () => crypto.randomBytes(6).toString('base64url');
 
 // 連打ボタン（🎉）。何回でも押せるが、数に入るのは 1 人 1 枚につき CHEER_MAX 回まで
 // cheers は { 投票者IDのハッシュ: 回数 }
@@ -165,9 +201,12 @@ async function loadExisting() {
       if (!meta.reactions || typeof meta.reactions !== 'object') meta.reactions = {};
       if (!meta.cheers || typeof meta.cheers !== 'object') meta.cheers = {};
       meta.caption ??= '';
-      meta.titleJa ??= '';
-      meta.titleFr ??= '';
-      meta.titleBy ??= '';
+      meta.ideas = cleanIdeas(meta.ideas);
+      if (!meta.ideas.length && (meta.titleJa || meta.titleFr)) {
+        meta.ideas.push({ id: newIdeaId(), ja: meta.titleJa || '', fr: meta.titleFr || '', by: meta.titleBy || '', at: meta.titleAt || meta.createdAt, byVoter: null, voters: [], initial: true });
+      }
+      delete meta.titleJa;
+      delete meta.titleFr;
       meta.updatedAt ??= meta.createdAt;
       images.set(meta.id, meta);
     } catch {
@@ -306,7 +345,7 @@ function limiter(max) {
 }
 const processLimit = limiter(2);
 
-async function processFile(file, room, { author, caption, titleJa, titleFr }) {
+async function processFile(file, room, { author, caption, titleJa, titleFr, voter }) {
   const buf = await fs.readFile(file.path);
   const name = fixName(file.originalname);
   const ext = extOf(name);
@@ -358,8 +397,8 @@ async function processFile(file, room, { author, caption, titleJa, titleFr }) {
       ext,
       author,
       caption,
-      titleJa, // 作品のタイトル（その場のみんなで話して決め、誰でも入れ直せる）
-      titleFr,
+      // 仮タイトル（あとで「編集」で直せる）。ほかの人の案と同じ並びに入り、票がいちばん多い案がタイトルになる
+      ideas: titleJa || titleFr ? [{ id: newIdeaId(), ja: titleJa, fr: titleFr, by: author, at: now, byVoter: voter, voters: [], initial: true }] : [],
       size: buf.length,
       width,
       height,
@@ -372,6 +411,7 @@ async function processFile(file, room, { author, caption, titleJa, titleFr }) {
       expiresAt: now + TTL_MS,
       diskBytes,
       deleteKeyHash: sha256(deleteKey).toString('hex'),
+      ownerVoter: voter,
       voters: [],
       reactions: {},
       cheers: {},
@@ -566,6 +606,7 @@ app.post('/api/rooms/:room/upload', roomParam, checkUploadPassword, (req, res) =
         caption: multiLine(req.body?.caption, LIMITS.caption),
         titleJa: oneLine(req.body?.titleJa, LIMITS.title),
         titleFr: oneLine(req.body?.titleFr, LIMITS.title),
+        voter: voterOf(req),
       };
       const result = await processLimit(() => processFile(f, req.params.room, info));
       res.status(201).json(result);
@@ -592,6 +633,7 @@ app.post('/api/images/:id/like', express.json({ limit: '1kb' }), async (req, res
   if (!voter) return res.status(400).json({ error: 'voter' });
   if (!rateOk(`like:${req.ip}`, 1200)) return res.status(429).json({ error: 'rate' });
   const want = req.body?.like !== false;
+  if (want && m.ownerVoter && m.ownerVoter === voter) return res.status(403).json({ error: 'own' });
   const i = m.voters.indexOf(voter);
   let changed = false;
   if (want && i === -1 && m.voters.length < 20000) {
@@ -654,6 +696,18 @@ app.post('/api/images/:id/cheer', express.json({ limit: '1kb' }), async (req, re
   res.json({ cheers: cheerTotal(m.cheers), myCheers: m.cheers[voter] || 0 });
 });
 
+// ルームの写真をすべて削除（オーサーだけ。リハーサルのあとや、アクティヴィティの終了後に）
+app.delete('/api/rooms/:room/images', roomParam, async (req, res) => {
+  if (!adminOf(req)) return res.status(403).json({ error: 'forbidden' });
+  const ids = [...images.values()].filter((m) => m.room === req.params.room).map((m) => m.id);
+  for (const id of ids) {
+    images.delete(id);
+    await fs.rm(dirOf(id), { recursive: true, force: true });
+  }
+  notifyRoom(req.params.room);
+  res.json({ deleted: ids.length });
+});
+
 // 削除できるのは、アップロードした本人（削除キーを持つ端末）とオーサーだけ
 app.delete('/api/images/:id', async (req, res) => {
   const m = getLive(req.params.id);
@@ -663,7 +717,7 @@ app.delete('/api/images/:id', async (req, res) => {
   res.status(204).end();
 });
 
-// 名前・キャプションの編集（アップロードした本人とオーサーだけ）
+// 名前・キャプション・仮タイトルの編集（アップロードした本人とオーサーだけ）
 app.patch('/api/images/:id', express.json({ limit: '16kb' }), async (req, res) => {
   const m = getLive(req.params.id);
   if (!m) return res.status(404).json({ error: 'not_found' });
@@ -671,28 +725,80 @@ app.patch('/api/images/:id', express.json({ limit: '16kb' }), async (req, res) =
   const b = req.body || {};
   if ('author' in b) m.author = oneLine(b.author, LIMITS.author);
   if ('caption' in b) m.caption = multiLine(b.caption, LIMITS.caption);
-  if ('titleJa' in b) m.titleJa = oneLine(b.titleJa, LIMITS.title);
-  if ('titleFr' in b) m.titleFr = oneLine(b.titleFr, LIMITS.title);
+  if ('titleJa' in b || 'titleFr' in b) {
+    const ja = oneLine(b.titleJa, LIMITS.title);
+    const fr = oneLine(b.titleFr, LIMITS.title);
+    const i = m.ideas.findIndex((x) => x.initial);
+    if (!ja && !fr) {
+      if (i !== -1) m.ideas.splice(i, 1);
+    } else if (i !== -1) Object.assign(m.ideas[i], { ja, fr, by: m.author });
+    else m.ideas.unshift({ id: newIdeaId(), ja, fr, by: m.author, at: m.createdAt, byVoter: m.ownerVoter || null, voters: [], initial: true });
+  }
   m.updatedAt = Date.now();
   await saveMeta(m);
   notifyRoom(m.room);
   res.json({ image: publicMeta(m, voterOf(req)) });
 });
 
-// 作品のタイトル（日本語／フランス語）。みんなで話して決めるので、その場の誰でも入れ直せる
-app.put('/api/images/:id/title', express.json({ limit: '8kb' }), async (req, res) => {
+// タイトル案を出す（{ ja, fr, name }。どちらか一方だけでもよい）。同じ案がもうあれば、それに +1
+app.post('/api/images/:id/ideas', express.json({ limit: '8kb' }), async (req, res) => {
   const m = getLive(req.params.id);
   if (!m) return res.status(404).json({ error: 'not_found' });
-  if (!rateOk(`title:${req.ip}`, 300)) return res.status(429).json({ error: 'rate' });
+  const voter = voterOf(req);
+  if (!voter) return res.status(400).json({ error: 'voter' });
+  if (!rateOk(`idea:${req.ip}`, 300)) return res.status(429).json({ error: 'rate' });
   const b = req.body || {};
-  m.titleJa = oneLine(b.ja, LIMITS.title);
-  m.titleFr = oneLine(b.fr, LIMITS.title);
-  m.titleBy = m.titleJa || m.titleFr ? oneLine(b.name, LIMITS.author) : '';
-  m.titleAt = Date.now();
-  m.updatedAt = m.titleAt;
+  const ja = oneLine(b.ja, LIMITS.title);
+  const fr = oneLine(b.fr, LIMITS.title);
+  if (!ja && !fr) return res.status(400).json({ error: 'empty' });
+  const same = m.ideas.find((x) => x.ja === ja && x.fr === fr);
+  if (same) {
+    if (!same.voters.includes(voter)) same.voters.push(voter);
+  } else {
+    if (m.ideas.length >= IDEA_MAX) return res.status(409).json({ error: 'ideas_full' });
+    m.ideas.push({ id: newIdeaId(), ja, fr, by: oneLine(b.name, LIMITS.author), at: Date.now(), byVoter: voter, voters: [] });
+  }
+  m.updatedAt = Date.now();
   await saveMeta(m);
   notifyRoom(m.room);
-  res.json({ image: publicMeta(m, voterOf(req)) });
+  res.status(201).json({ image: publicMeta(m, voter) });
+});
+
+// 案に +1（{ on: false } で取り消し）。1 人が何個の案に +1 してもよい
+app.post('/api/images/:id/ideas/:idea/vote', express.json({ limit: '1kb' }), async (req, res) => {
+  const m = getLive(req.params.id);
+  if (!m) return res.status(404).json({ error: 'not_found' });
+  const voter = voterOf(req);
+  if (!voter) return res.status(400).json({ error: 'voter' });
+  if (!rateOk(`like:${req.ip}`, 1200)) return res.status(429).json({ error: 'rate' });
+  const x = m.ideas.find((y) => y.id === req.params.idea);
+  if (!x) return res.status(404).json({ error: 'idea' });
+  const want = req.body?.on !== false;
+  const i = x.voters.indexOf(voter);
+  if (want && i === -1 && x.voters.length < 20000) x.voters.push(voter);
+  else if (!want && i !== -1) x.voters.splice(i, 1);
+  else return res.json({ image: publicMeta(m, voter) });
+  m.updatedAt = Date.now();
+  await saveMeta(m);
+  notifyRoom(m.room);
+  res.json({ image: publicMeta(m, voter) });
+});
+
+// 案を取り消す（出した人とオーサー。仮タイトルはアップロードした本人も）
+app.delete('/api/images/:id/ideas/:idea', async (req, res) => {
+  const m = getLive(req.params.id);
+  if (!m) return res.status(404).json({ error: 'not_found' });
+  const voter = voterOf(req);
+  const i = m.ideas.findIndex((y) => y.id === req.params.idea);
+  if (i === -1) return res.status(404).json({ error: 'idea' });
+  const x = m.ideas[i];
+  const ok = (voter && x.byVoter === voter) || adminOf(req) || (x.initial && isOwner(req, m));
+  if (!ok) return res.status(403).json({ error: 'forbidden' });
+  m.ideas.splice(i, 1);
+  m.updatedAt = Date.now();
+  await saveMeta(m);
+  notifyRoom(m.room);
+  res.json({ image: publicMeta(m, voter) });
 });
 
 app.get('/f/:id/:kind', (req, res) => {

@@ -50,6 +50,7 @@
         <span data-i18n="uploadPw"></span>
         <input type="password" id="pwInput" autocomplete="current-password">
       </label>
+      <button type="button" id="clearRoom" class="btn danger small" hidden></button>
     </div>
 
     <ul id="queue" class="queue" aria-live="polite"></ul>
@@ -92,18 +93,9 @@
         <button type="button" id="vNext" class="nav next" aria-label="次へ / Suivant">›</button>
       </div>
       <aside class="v-panel">
-        <!-- 解説プレート: タイトル（みんなで話して決める・誰でも入れ直せる）、撮った人、キャプション（投稿した人が書く） -->
+        <!-- 解説プレート: タイトル（票がいちばん多い案）、撮った人、キャプション（投稿した人が書く） -->
         <div class="cartel">
           <div id="vPlaque" class="plaque big"></div>
-          <form id="titleForm" class="title-form" hidden>
-            <input type="text" id="tJa" lang="ja" maxlength="60" autocomplete="off">
-            <input type="text" id="tFr" lang="fr" maxlength="60" autocomplete="off">
-            <div class="title-actions">
-              <button type="button" id="tCancel" class="btn small" data-i18n="cancel"></button>
-              <button type="submit" id="tSave" class="btn small primary" data-i18n="save"></button>
-            </div>
-          </form>
-          <button type="button" id="vTitleBtn" class="btn small title-btn"></button>
           <p id="vAuthor" class="v-author"></p>
           <p id="vCaption" class="v-caption" hidden></p>
           <div class="v-head">
@@ -111,6 +103,17 @@
             <button type="button" id="vEdit" class="link" data-i18n="edit" hidden></button>
           </div>
         </div>
+        <!-- タイトル案: 誰でも出せる。いいと思う案に +1。票がいちばん多い案がタイトルになる -->
+        <section class="ideas" aria-labelledby="ideasH">
+          <h3 id="ideasH" class="ideas-h" data-i18n="ideasH"></h3>
+          <p class="ideas-help" data-i18n="ideasHelp"></p>
+          <ol id="vIdeas" class="idea-list"></ol>
+          <form id="ideaForm" class="title-form">
+            <input type="text" id="tJa" lang="ja" maxlength="60" autocomplete="off">
+            <input type="text" id="tFr" lang="fr" maxlength="60" autocomplete="off">
+            <button type="submit" id="tSave" class="btn small primary" data-i18n="propose"></button>
+          </form>
+        </section>
       </aside>
     </div>
   </div>
@@ -119,7 +122,7 @@
   <dialog id="infoDlg" class="dlg wide" aria-labelledby="infoTitle">
     <form id="infoForm" method="dialog">
       <h2 id="infoTitle" class="bi-block"></h2>
-      <!-- 1 枚ずつ: プレビューとキャプション（タイトルはアップロードしてからみんなで決める） -->
+      <!-- 1 枚ずつ: プレビューと、仮タイトル（日本語・フランス語）・キャプション -->
       <ul id="previews" class="previews"></ul>
       <label class="field">
         <span data-i18n="yourName"></span>
