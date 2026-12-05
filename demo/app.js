@@ -46,6 +46,10 @@ const I18N = {
   edit: ['編集', 'Modifier'],
   confirmDel: ['この画像を削除しますか？（元に戻せません）', 'Supprimer cette image ? (irréversible)'],
   deleted: ['削除しました', 'Image supprimée'],
+  // オーサーだけ: ルームの写真をまとめて消す（リハーサルのあとや、終了後）
+  clearRoom: (r) => [`ルーム ${r} の写真をすべて削除`, `Supprimer toutes les photos de la salle ${r}`],
+  confirmClearRoom: (r, n) => [`ルーム ${r} の写真 ${n} 枚をすべて削除しますか？（元に戻せません）`, `Supprimer les ${n} photo(s) de la salle ${r} ? (irréversible)`],
+  cleared: (n) => [`${n} 枚を削除しました`, `${n} photo(s) supprimée(s)`],
   notFound: ['この画像は見つかりません（期限切れか削除済み）', 'Image introuvable (expirée ou supprimée)'],
   noRoom: ['このルームはありません', 'Cette salle n’existe pas'],
   authorLogin: ['オーサーとしてログイン', 'Connexion auteur'],
@@ -68,21 +72,29 @@ const I18N = {
   deviceDisabled: ['GitHub の OAuth App で「Enable Device Flow」がオンになっていません', 'Le « Device Flow » n’est pas activé dans l’OAuth App GitHub'],
   deviceError: ['ログインに失敗しました。もう一度お試しください', 'Échec de la connexion. Veuillez réessayer'],
   like: ['イイネ', 'J’aime'],
+  ownLike: ['自分の写真にはイイネできません', 'Impossible d’aimer sa propre photo'],
   likeFail: ['イイネできませんでした', 'Impossible d’enregistrer le « j’aime »'],
   react: ['絵文字を送る', 'Réagir avec un emoji'],
   cheer: ['連打で盛り上げる', 'Tapez pour applaudir'],
   reactFail: ['絵文字を送れませんでした', 'Impossible d’envoyer la réaction'],
   confirmCount: (n) => [`${n} 枚をアップロード`, `Envoyer ${n} image${n > 1 ? 's' : ''}`],
   yourName: ['お名前', 'Votre nom'],
-  // 画像のタイトル。1 枚に 1 つ。その場のみんなで話して決め、誰でも入れ直せる
+  // 画像のタイトル。みんなが「タイトル案」を出し、いいと思う案に +1。票がいちばん多い案がタイトルになる
   untitled: ['無題', 'Sans titre'],
-  setTitle: ['タイトルを決める', 'Choisir le titre'],
-  changeTitle: ['タイトルを変える', 'Modifier le titre'],
+  tempTitle: ['仮タイトル', 'Titre provisoire'],
+  ideasH: ['タイトル案', 'Propositions de titre'],
+  ideasHelp: ['いいと思う案に「+1」。票がいちばん多い案がタイトルになります', 'Votez « +1 » pour vos préférées : la plus votée devient le titre'],
+  noIdeas: ['まだ案はありません', 'Pas encore de proposition'],
+  propose: ['案を出す', 'Proposer'],
+  vote: ['この案に +1', 'Voter +1 pour ce titre'],
+  nowTitle: ['いまのタイトル', 'Titre actuel'],
+  delIdea: ['この案を取り消す', 'Retirer cette proposition'],
+  confirmDelIdea: ['この案を取り消しますか？', 'Retirer cette proposition ?'],
+  ideaFail: ['案を送れませんでした', 'Impossible d’envoyer la proposition'],
   titleJaPh: ['日本語', 'japonais'],
   titleFrPh: ['フランス語', 'français'],
   // キャプション（画像の説明）。アップロードした人が書く
   captionPh: ['キャプション（任意）', 'Légende (facultatif)'],
-  addCaption: ['キャプションを書く', 'Écrire la légende'],
   yesUpload: ['アップロード', 'Envoyer'],
   cancel: ['やめる', 'Annuler'],
   save: ['保存', 'Enregistrer'],
@@ -101,6 +113,10 @@ const I18N = {
     room: ['このルームは見つかりません', 'Salle introuvable'],
     network: ['通信エラーです', 'Erreur réseau'],
     forbidden: ['これができるのはアップロードした人とオーサーだけです', 'Réservé à la personne qui a envoyé l’image et à l’auteur'],
+    own: ['自分の写真にはイイネできません', 'Impossible d’aimer sa propre photo'],
+    empty: ['日本語かフランス語のどちらかを入れてください', 'Écrivez en japonais ou en français'],
+    ideas_full: ['案がいっぱいです。いらない案を取り消してください', 'Trop de propositions : retirez-en une'],
+    idea: ['この案は見つかりません', 'Proposition introuvable'],
   },
 };
 
@@ -162,6 +178,7 @@ const myName = () => localStorage.getItem('inalco.author') || '';
 const setMyName = (n) => localStorage.setItem('inalco.author', n.trim());
 const serverNow = () => Date.now() + state.offset;
 const canEdit = (m) => state.me.admin || Boolean(state.keys[m.id]);
+const isOwnPhoto = (m) => Boolean(m.mine || state.keys[m.id]);
 const byId = (id) => state.images.find((m) => m.id === id);
 const authorLabel = (name) => name || t('anonymous');
 
@@ -482,7 +499,19 @@ function renderGrid() {
   $('#grid').replaceChildren(...list.map(card));
   $('#empty').hidden = list.length > 0;
   bi($('#count'), 'count', state.images.length);
+  $('#clearRoom').hidden = !state.me.admin || !state.images.length;
+  if (state.room) bi($('#clearRoom'), 'clearRoom', state.room);
 }
+
+$('#clearRoom').addEventListener('click', async () => {
+  const n = state.images.length;
+  if (!n || !confirm(pair('confirmClearRoom', state.room, n).join('\n'))) return;
+  const r = await api(`/api/rooms/${encodeURIComponent(state.room)}/images`, { method: 'DELETE' });
+  if (!r.ok) return toast(errText(r.status === 403 ? 'forbidden' : 'network'));
+  closeViewer();
+  toast(t('cleared', r.data.deleted));
+  await loadImages();
+});
 
 function tick() {
   if (state.images.some((m) => m.expiresAt <= serverNow())) {
@@ -517,8 +546,8 @@ async function deleteImage(m) {
 // ------------------------------------------------------------ 並べ替え（新着順 / イイネ順）
 function sortImages() {
   const byNew = (a, b) => b.createdAt - a.createdAt;
-  // イイネ順: ハートと絵文字の数を合わせて多い順
-  const score = (m) => (m.likes || 0) + reactTotal(m);
+  // イイネ順: ハートの数が多い順（「いちばんチルで賞」はイイネの数で決める）
+  const score = (m) => m.likes || 0;
   state.images.sort(state.sort === 'top' ? (a, b) => score(b) - score(a) || byNew(a, b) : byNew);
 }
 
@@ -571,7 +600,8 @@ function paintLike(b, m) {
   const n = m.likes || 0;
   b.setAttribute('aria-pressed', String(Boolean(m.liked)));
   b.setAttribute('aria-label', `${t('like')} ${n}`);
-  b.title = t('like');
+  b.classList.toggle('own', isOwnPhoto(m));
+  b.title = isOwnPhoto(m) ? t('ownLike') : t('like');
   b.querySelector('.like-n').textContent = n;
 }
 
@@ -637,6 +667,7 @@ async function toggleLike(id, origin, { force = false } = {}) {
   const m = byId(id);
   if (!m || pendingLikes.has(id)) return;
   const want = force ? true : !m.liked;
+  if (want && isOwnPhoto(m)) return toast(t('ownLike'));
   if (want && origin) burstHearts(origin);
   if (want === Boolean(m.liked)) return;
 
@@ -654,6 +685,7 @@ async function toggleLike(id, origin, { force = false } = {}) {
     body: JSON.stringify({ like: want }),
   });
   if (r.ok) result = { liked: r.data.liked, likes: r.data.likes };
+  else if (r.data?.error === 'own') toast(t('ownLike'));
   else if (r.status !== 404) toast(t('likeFail'));
   pendingLikes.delete(id);
   const now = byId(id);
@@ -682,7 +714,6 @@ const REACTIONS_DEFAULT = ['🌿', '☕', '🎧', '🌙', '🌊', '✨'];
 const reactionList = () => state.config?.reactions || REACTIONS_DEFAULT;
 const pendingReacts = new Set(); // "id 絵文字"（送信中）
 const reactPending = (id) => [...pendingReacts].some((k) => k.startsWith(`${id} `));
-const reactTotal = (m) => Object.values(m.reactions || {}).reduce((a, n) => a + n, 0);
 const sameReacts = (a, b) => JSON.stringify(a.reactions || {}) === JSON.stringify(b.reactions || {}) && String(a.myReactions || []) === String(b.myReactions || []);
 
 // 「きらり＋」のアイコン（絵文字を選ぶボタン）
@@ -1010,11 +1041,24 @@ function onRemoteCheer({ id, cheers }) {
 
 // ------------------------------------------------------------ 「これでいいですか？」と情報の編集
 const infoDlg = $('#infoDlg');
-let info = { mode: null, files: [], captions: [], urls: [], id: null };
+let info = { mode: null, files: [], captions: [], titles: [], urls: [], id: null };
 
-// 1 枚ごとの行: 左にプレビュー、右にキャプションの欄（タイトルはアップロードしてからみんなで決める）
+// 1 枚ごとの行: 左にプレビュー、右に仮タイトル（日本語・フランス語。あとで「編集」で直せる）とキャプション
+function titleInput(i, lang) {
+  const inp = el('input');
+  inp.type = 'text';
+  inp.lang = lang;
+  inp.maxLength = 60;
+  inp.autocomplete = 'off';
+  inp.placeholder = t(lang === 'ja' ? 'titleJaPh' : 'titleFrPh');
+  inp.value = info.titles[i][lang];
+  inp.addEventListener('input', () => (info.titles[i][lang] = inp.value));
+  return inp;
+}
 function captionField(i) {
   const box = el('div', 'pv-fields');
+  info.titles[i] ||= { ja: '', fr: '' };
+  box.append(bi(el('span', 'pv-label'), 'tempTitle'), titleInput(i, 'ja'), titleInput(i, 'fr'));
   const ta = el('textarea');
   ta.rows = 3;
   ta.maxLength = 600;
@@ -1065,6 +1109,7 @@ function renderPreviews() {
       x.addEventListener('click', () => {
         info.files.splice(i, 1);
         info.captions.splice(i, 1);
+        info.titles.splice(i, 1);
         if (!info.files.length) infoDlg.close();
         else renderPreviews();
       });
@@ -1081,11 +1126,12 @@ function openUploadDialog(files) {
     if (info.mode === 'upload') {
       info.files.push(...files); // 確認中に追加で貼り付け・ドロップされた分
       info.captions.push(...files.map(() => ''));
+      info.titles.push(...files.map(() => ({ ja: '', fr: '' })));
       renderPreviews();
     }
     return;
   }
-  info = { mode: 'upload', files: [...files], captions: files.map(() => ''), urls: [], id: null };
+  info = { mode: 'upload', files: [...files], captions: files.map(() => ''), titles: files.map(() => ({ ja: '', fr: '' })), urls: [], id: null };
   bi($('#infoOk'), 'yesUpload');
   $('#fName').value = myName();
   renderPreviews();
@@ -1094,8 +1140,9 @@ function openUploadDialog(files) {
 
 function openEditDialog(m) {
   if (infoDlg.open) return;
-  info = { mode: 'edit', files: [], captions: [m.caption || ''], urls: [], id: m.id };
-  bi($('#infoTitle'), m.caption ? 'edit' : 'addCaption');
+  const first = (m.ideas || []).find((x) => x.initial);
+  info = { mode: 'edit', files: [], captions: [m.caption || ''], titles: [{ ja: first?.ja || '', fr: first?.fr || '' }], urls: [], id: m.id };
+  bi($('#infoTitle'), 'edit');
   bi($('#infoOk'), 'save');
   $('#fName').value = m.author || '';
   renderPreviews();
@@ -1104,7 +1151,7 @@ function openEditDialog(m) {
 
 infoDlg.addEventListener('close', () => {
   for (const u of info.urls) URL.revokeObjectURL(u);
-  info = { mode: null, files: [], captions: [], urls: [], id: null };
+  info = { mode: null, files: [], captions: [], titles: [], urls: [], id: null };
   $('#previews').replaceChildren();
 });
 $('#infoCancel').addEventListener('click', () => infoDlg.close());
@@ -1116,10 +1163,11 @@ $('#infoForm').addEventListener('submit', async (e) => {
   };
   setMyName(fields.author);
   const captions = info.captions.map((c) => c.trim());
+  const titles = info.titles.map((x) => ({ titleJa: (x?.ja || '').trim(), titleFr: (x?.fr || '').trim() }));
   if (info.mode === 'upload') {
     const files = info.files;
     infoDlg.close();
-    enqueue(files.map((file, i) => ({ file, caption: captions[i] })), fields);
+    enqueue(files.map((file, i) => ({ file, caption: captions[i], ...titles[i] })), fields);
     return;
   }
   if (info.mode === 'edit') {
@@ -1127,7 +1175,7 @@ $('#infoForm').addEventListener('submit', async (e) => {
     const headers = { 'Content-Type': 'application/json' };
     if (state.keys[id]) headers['X-Delete-Key'] = state.keys[id].key;
     $('#infoOk').disabled = true;
-    const r = await api(`/api/images/${id}`, { method: 'PATCH', headers, body: JSON.stringify({ ...fields, caption: captions[0] }) });
+    const r = await api(`/api/images/${id}`, { method: 'PATCH', headers, body: JSON.stringify({ ...fields, caption: captions[0], ...titles[0] }) });
     $('#infoOk').disabled = false;
     if (!r.ok) return toast(r.status === 403 ? errText('forbidden') : t('saveFail'));
     applyServerImage(r.data.image);
@@ -1159,9 +1207,9 @@ function addFiles(files) {
   if (list.length) openUploadDialog(list);
 }
 
-// entries: [{ file, caption }]、fields: 全部に共通（名前）
+// entries: [{ file, caption, titleJa, titleFr }]、fields: 全部に共通（名前）
 function enqueue(entries, fields) {
-  for (const { file: f, caption } of entries) {
+  for (const { file: f, caption, titleJa, titleFr } of entries) {
     const row = el('li', 'q');
     const status = el('span', 'q-status');
     const bar = el('progress');
@@ -1169,7 +1217,7 @@ function enqueue(entries, fields) {
     bar.value = 0;
     row.append(el('span', 'q-name', f.name), status, bar);
     $('#queue').prepend(row);
-    const item = { file: f, fields: { ...fields, caption }, row, status, bar };
+    const item = { file: f, fields: { ...fields, caption, titleJa, titleFr }, row, status, bar };
     if (f.size > state.config.maxFileMb * 1024 * 1024) fail(item, 'too_big');
     else queue.push(item);
   }
@@ -1211,8 +1259,11 @@ function uploadOne(item) {
     const fd = new FormData();
     fd.append('author', item.fields.author);
     fd.append('caption', item.fields.caption || '');
+    fd.append('titleJa', item.fields.titleJa || '');
+    fd.append('titleFr', item.fields.titleFr || '');
     fd.append('file', item.file, item.file.name);
     xhr.open('POST', `/api/rooms/${encodeURIComponent(state.room)}/upload`);
+    xhr.setRequestHeader('X-Voter', state.voter); // 自分の写真にイイネできないようにするため
     const pw = $('#pwInput').value;
     if (pw) xhr.setRequestHeader('X-Upload-Password', encodeURIComponent(pw));
     bi(item.status, 'uploading', 0);
@@ -1400,7 +1451,11 @@ function showViewer(id) {
   const i = list.findIndex((x) => x.id === id);
   $('#vPrev').hidden = i <= 0;
   $('#vNext').hidden = i < 0 || i >= list.length - 1;
-  if (changed) $('.v-panel').scrollTop = 0;
+  if (changed) {
+    $('.v-panel').scrollTop = 0;
+    $('#tJa').value = '';
+    $('#tFr').value = '';
+  }
   renderPanel(m);
 }
 
@@ -1412,13 +1467,9 @@ function renderPanel(m) {
   $('#vCaption').textContent = m.caption || '';
   $('#vCaption').hidden = !m.caption;
   $('#vInfo').textContent = remaining(m).short;
-  // タイトルは誰でも決められる（話し合って決める）
-  bi($('#vTitleBtn'), hasTitle(m) ? 'changeTitle' : 'setTitle');
-  $('#vTitleBtn').classList.toggle('primary', !hasTitle(m));
-  if (titleFormFor !== m.id) closeTitleForm();
-  // キャプションと名前は、投稿した人（とオーサー）だけ
+  renderIdeas(m);
+  // 名前・仮タイトル・キャプションは、投稿した人（とオーサー）だけ
   $('#vEdit').hidden = !canEdit(m);
-  bi($('#vEdit'), m.caption ? 'edit' : 'addCaption');
 }
 
 $('#vEdit').addEventListener('click', () => {
@@ -1426,49 +1477,93 @@ $('#vEdit').addEventListener('click', () => {
   if (m) openEditDialog(m);
 });
 
-// タイトルを決める（ビューアの中で開く小さな欄。日本語・フランス語）
-let titleFormFor = null;
-function openTitleForm(m) {
-  titleFormFor = m.id;
-  $('#tJa').value = m.titleJa || '';
-  $('#tFr').value = m.titleFr || '';
-  $('#titleForm').hidden = false;
-  $('#vTitleBtn').hidden = true;
-  $('#tJa').focus();
+// タイトル案: みんなが出し、いいと思う案に +1。票がいちばん多い案がタイトル（同じ票なら先に出た案）
+function topIdeaOf(m) {
+  let best = null;
+  for (const x of m.ideas || []) if (!best || x.votes > best.votes) best = x;
+  return best;
 }
-function closeTitleForm() {
-  titleFormFor = null;
-  $('#titleForm').hidden = true;
-  $('#vTitleBtn').hidden = false;
+
+function renderIdeas(m) {
+  const list = $('#vIdeas');
+  const ideas = m.ideas || [];
+  if (!ideas.length) return list.replaceChildren(bi(el('li', 'idea-empty'), 'noIdeas'));
+  const top = topIdeaOf(m);
+  list.replaceChildren(
+    ...ideas.map((x) => {
+      const li = el('li', x === top ? 'idea top' : 'idea');
+      const text = el('div', 'idea-text');
+      if (x.ja) text.append(el('span', 'i-ja', x.ja));
+      if (x.fr) text.append(el('span', 'i-fr', x.fr));
+      const meta = el('div', 'idea-meta');
+      if (x === top) meta.append(bi(el('span', 'idea-tag now'), 'nowTitle'));
+      if (x.initial) meta.append(bi(el('span', 'idea-tag'), 'tempTitle'));
+      if (x.by) meta.append(el('span', 'idea-by', x.by));
+      if (meta.childElementCount) text.append(meta);
+      const v = el('button', 'idea-vote');
+      v.type = 'button';
+      v.title = t('vote');
+      v.setAttribute('aria-pressed', String(Boolean(x.voted)));
+      v.setAttribute('aria-label', `${t('vote')} ${x.votes}`);
+      v.append(el('span', 'iv-plus', '+1'), el('span', 'iv-n', String(x.votes)));
+      v.addEventListener('click', () => voteIdea(m.id, x.id, !x.voted, v));
+      li.append(text, v);
+      if (x.own || state.me.admin || (x.initial && state.keys[m.id])) {
+        const d = el('button', 'idea-del', '✕');
+        d.type = 'button';
+        d.title = t('delIdea');
+        d.setAttribute('aria-label', t('delIdea'));
+        d.addEventListener('click', () => deleteIdea(m.id, x.id));
+        li.append(d);
+      }
+      return li;
+    }),
+  );
 }
-$('#vTitleBtn').addEventListener('click', () => {
-  const m = byId(state.viewerId);
-  if (m) openTitleForm(m);
-});
-$('#tCancel').addEventListener('click', closeTitleForm);
-$('#titleForm').addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    e.preventDefault();
-    e.stopPropagation();
-    closeTitleForm();
-  }
-});
-$('#titleForm').addEventListener('submit', async (e) => {
+
+const ideaHeaders = (id) => {
+  const h = { 'Content-Type': 'application/json', 'X-Voter': state.voter };
+  if (state.keys[id]) h['X-Delete-Key'] = state.keys[id].key;
+  return h;
+};
+const ideaError = (r) => toast(r.data?.error && I18N.err[r.data.error] ? errText(r.data.error) : t('ideaFail'));
+
+async function voteIdea(id, ideaId, on, btn) {
+  btn.disabled = true;
+  if (on) burstEmoji(btn, '✨', { count: 5, size: 16, spread: 40, height: 120 });
+  const r = await api(`/api/images/${id}/ideas/${ideaId}/vote`, { method: 'POST', headers: ideaHeaders(id), body: JSON.stringify({ on }) });
+  btn.disabled = false;
+  if (!r.ok) return ideaError(r);
+  applyServerImage(r.data.image);
+}
+
+async function deleteIdea(id, ideaId) {
+  if (!confirm(t('confirmDelIdea'))) return;
+  const r = await api(`/api/images/${id}/ideas/${ideaId}`, { method: 'DELETE', headers: ideaHeaders(id) });
+  if (!r.ok) return ideaError(r);
+  applyServerImage(r.data.image);
+}
+
+$('#ideaForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const id = titleFormFor;
+  const id = state.viewerId;
   if (!id) return;
+  const ja = $('#tJa').value.trim();
+  const fr = $('#tFr').value.trim();
+  if (!ja && !fr) {
+    $('#tJa').focus();
+    return toast(errText('empty'));
+  }
   const btn = $('#tSave');
   btn.disabled = true;
-  const r = await api(`/api/images/${id}/title`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ja: $('#tJa').value.trim(), fr: $('#tFr').value.trim(), name: myName() }),
-  });
+  const r = await api(`/api/images/${id}/ideas`, { method: 'POST', headers: ideaHeaders(id), body: JSON.stringify({ ja, fr, name: myName() }) });
   btn.disabled = false;
-  if (!r.ok) return toast(r.status === 429 ? errText('rate') : t('saveFail'));
-  closeTitleForm();
+  if (!r.ok) return ideaError(r);
+  if (state.viewerId === id) {
+    $('#tJa').value = '';
+    $('#tFr').value = '';
+  }
   applyServerImage(r.data.image);
-  toast(t('saved'));
 });
 
 function closeViewer(push = true) {
@@ -1519,6 +1614,8 @@ function likeByGesture(x, y) {
   if (now - lastGesture < 600) return; // タップとダブルクリックの二重発火を防ぐ
   lastGesture = now;
   if (!state.viewerId) return;
+  const own = byId(state.viewerId);
+  if (own && isOwnPhoto(own)) return toast(t('ownLike'));
   bigHeart(x, y);
   burstHearts({ x, y }, { count: 14, size: 28, spread: 90, height: 240 });
   toggleLike(state.viewerId, null, { force: true });

@@ -9,7 +9,7 @@
   const LIMITS = { author: 40, caption: 600, title: 60 };
   const ROOT = new URL('./', document.currentScript.src); // demo/ のフォルダ
   const BASE = (document.documentElement.dataset.base || '').replace(/\/+$/, '');
-  const SEEDED_KEY = 'inalco.demo.v11'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
+  const SEEDED_KEY = 'inalco.demo.v12'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
 
   // GitHub Pages では /demo/r/1 のような場所を直接開けないので、入口のページが ?path=/r/1 を付けて連れてくる
   const q = new URLSearchParams(location.search);
@@ -51,9 +51,25 @@
     String(s ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
   // ---------------------------------------------------------------- 公開用の情報（server.js の publicMeta と同じ形）
   function publicMeta(m, voter) {
-    const { deleteKey, voters, reactions = {}, cheers = {}, comments, tags, ...rest } = m; // comments・tags は以前の版の名残
+    // comments・tags・titleBy・titleAt は以前の版の名残
+    const { deleteKey, ownerVoter, voters, reactions = {}, cheers = {}, ideas = [], comments, tags, titleBy, titleAt, ...rest } = m;
+    const top = topIdea(ideas);
     return {
       ...rest,
+      titleJa: top?.ja || '',
+      titleFr: top?.fr || '',
+      ideas: ideas.map((x) => ({
+        id: x.id,
+        ja: x.ja,
+        fr: x.fr,
+        by: x.by,
+        at: x.at,
+        initial: Boolean(x.initial),
+        votes: x.voters.length,
+        voted: Boolean(voter && x.voters.includes(voter)),
+        own: Boolean(voter && x.byVoter === voter),
+      })),
+      mine: Boolean(voter && ownerVoter === voter),
       likes: voters.length,
       liked: Boolean(voter && voters.includes(voter)),
       ...reactionInfo(reactions, voter),
@@ -62,6 +78,13 @@
     };
   }
   const CHEER_MAX = 50; // 連打ボタン（server.js と同じ）
+  // タイトル案（server.js と同じ）: 票がいちばん多い案がタイトル。同じ票なら先に出た案
+  const IDEA_MAX = 40;
+  function topIdea(ideas) {
+    let best = null;
+    for (const x of ideas) if (!best || x.voters.length > best.voters.length) best = x;
+    return best;
+  }
   // ハート以外の絵文字のリアクション（server.js と同じ）
   const REACTIONS = ['🌿', '☕', '🎧', '🌙', '🌊', '✨'];
   function reactionInfo(reactions, voter) {
@@ -121,9 +144,9 @@
       ext,
       author: info.author,
       caption: info.caption || '',
-      titleJa: info.titleJa || '',
-      titleFr: info.titleFr || '',
-      titleBy: '',
+      ideas: info.titleJa || info.titleFr
+        ? [{ id: randomId(6), ja: info.titleJa || '', fr: info.titleFr || '', by: info.author, at: createdAt, byVoter: info.voter || null, voters: [], initial: true }]
+        : [],
       size: file.size,
       width: bmp?.width ?? null,
       height: bmp?.height ?? null,
@@ -135,6 +158,7 @@
       updatedAt: createdAt,
       expiresAt: createdAt + TTL,
       deleteKey,
+      ownerVoter: info.voter || null,
       voters: [],
       reactions: {},
       cheers: {},
@@ -146,39 +170,40 @@
 
   // ---------------------------------------------------------------- 最初から入っている見本（demo/samples のフリー写真。撮った人は CREDITS.md）
   // 名前・キャプションは練習用の作りもの。キャプションは、書く人が自分の言葉で短く
-  // （フランス語だけ・日本語だけ・相手の言葉でちょっとチャレンジ、など）。タイトルはみんなで決めて日本語・フランス語の両方
+  // （フランス語だけ・日本語だけ・相手の言葉でちょっとチャレンジ、など）
+  // ideas: タイトル案。initial はアップロードした人の仮タイトル。votes は +1 の数（いちばん多い案がタイトル）
   const SEEDS = [
     {
-      room: '1', file: 'kyoto.jpg', cheers: 24, reacts: { '🌙': 3, '✨': 1 }, author: 'Sora', titleJa: '夕暮れの塔', titleFr: 'La pagode au crépuscule', likes: 5,
+      room: '1', file: 'kyoto.jpg', cheers: 24, reacts: { '🌙': 3, '✨': 1 }, author: 'Sora', ideas: [{ initial: true, ja: '夕方の京都', votes: 1 }, { fr: 'La pagode au crépuscule', by: 'Mio', votes: 3 }, { ja: 'エモい夕焼け', by: 'Hugo', votes: 2 }], likes: 5,
       caption: '京都・東山の夕方。',
     },
     {
-      room: '1', file: 'vinyl.jpg', reacts: { '🎧': 2, '☕': 1 }, author: 'Hugo', titleJa: '', titleFr: '', likes: 3,
+      room: '1', file: 'vinyl.jpg', reacts: { '🎧': 2, '☕': 1 }, author: 'Hugo', ideas: [{ ja: 'レコードの時間', by: 'Sora', votes: 1 }], likes: 3,
       caption: 'Mon album du moment 🎶',
     },
     {
-      room: '1', file: 'picnic.jpg', cheers: 37, reacts: { '🌿': 2, '✨': 1 }, author: 'Mio', titleJa: '秋のピクニック', titleFr: 'Pique-nique d’automne', likes: 4,
+      room: '1', file: 'picnic.jpg', cheers: 37, reacts: { '🌿': 2, '✨': 1 }, author: 'Mio', ideas: [{ initial: true, ja: '秋のピクニック', fr: 'Pique-nique d’automne', votes: 2 }, { fr: 'Le goûter au parc', by: 'Hugo', votes: 1 }], likes: 4,
       caption: '授業のあと、みんなで公園へ。',
     },
     {
-      room: '2', file: 'tea.jpg', author: 'Léa', titleJa: '', titleFr: '', likes: 2,
+      room: '2', file: 'tea.jpg', author: 'Léa', ideas: [], likes: 2,
       caption: 'あめの にちようび。',
     },
     {
-      room: '2', file: 'rain.jpg', cheers: 8, author: 'Yuki', titleJa: '雨の東京駅', titleFr: 'La gare de Tokyo sous la pluie', likes: 4,
+      room: '2', file: 'rain.jpg', cheers: 8, author: 'Yuki', ideas: [{ initial: true, ja: '雨の東京駅', votes: 0 }, { fr: 'Tokyo sous la pluie', by: 'Léa', votes: 2 }], likes: 4,
       caption: 'Tokyo, il pleut ☔',
     },
     {
-      room: '2', file: 'cd.jpg', author: 'Camille', titleJa: '', titleFr: '', likes: 1,
+      room: '2', file: 'cd.jpg', author: 'Camille', ideas: [], likes: 1,
       caption: 'Mon tout premier CD !',
     },
     {
-      room: '3', file: 'cat.jpg', cheers: 15, reacts: { '☕': 3, '🌿': 1 }, author: 'Inès', titleJa: 'ひなたぼっこ', titleFr: 'Sieste au soleil', likes: 6,
+      room: '3', file: 'cat.jpg', cheers: 15, reacts: { '☕': 3, '🌿': 1 }, author: 'Inès', ideas: [{ initial: true, fr: 'Sieste au soleil', votes: 2 }, { ja: 'ひなたぼっこ', by: 'Kenta', votes: 4 }, { ja: 'ねこ時間', by: 'Chloé', votes: 1 }], likes: 6,
       caption: 'Mon chat, toujours à la même place.',
     },
-    { room: '3', file: 'headphones.jpg', author: 'Kenta', titleJa: '', titleFr: '', likes: 2, caption: '' },
+    { room: '3', file: 'headphones.jpg', author: 'Kenta', ideas: [], likes: 2, caption: '' },
     {
-      room: '3', file: 'sunset.jpg', reacts: { '🌊': 3, '🌙': 1 }, author: 'Chloé', titleJa: '凪', titleFr: 'Mer sans vent', likes: 3,
+      room: '3', file: 'sunset.jpg', reacts: { '🌊': 3, '🌙': 1 }, author: 'Chloé', ideas: [{ initial: true, ja: '凪', fr: 'Mer sans vent', votes: 3 }], likes: 3,
       caption: 'Vacances d’été 🌊',
     },
   ];
@@ -192,8 +217,18 @@
         if (!res.ok) continue;
         const file = new File([await res.blob()], s.file, { type: 'image/jpeg' });
         const created = Date.now() - (SEEDS.length - n++) * 7 * 60_000; // 少しずつ前に投稿されたことにする
-        const r = await addImage(file, s.room, { author: s.author, caption: s.caption, titleJa: s.titleJa, titleFr: s.titleFr }, { createdAt: created });
+        const r = await addImage(file, s.room, { author: s.author, caption: s.caption }, { createdAt: created });
         const m = r.rec.meta;
+        m.ideas = s.ideas.map((x, i) => ({
+          id: randomId(6),
+          ja: x.ja || '',
+          fr: x.fr || '',
+          by: x.initial ? s.author : x.by,
+          at: created + i * 60_000,
+          byVoter: null,
+          voters: Array.from({ length: x.votes }, (_, k) => `seed-idea-voter-${k}`),
+          initial: Boolean(x.initial),
+        }));
         for (let i = 0; i < s.likes; i++) m.voters.push(`seed-liker-${i}`);
         if (s.cheers) m.cheers = { 'seed-cheerer': s.cheers };
         for (const [e, n] of Object.entries(s.reacts || {})) m.reactions[e] = Array.from({ length: n }, (_, i) => `seed-reactor-${i}`);
@@ -299,18 +334,48 @@
         const b = body || {};
         if ('author' in b) m.author = oneLine(b.author, LIMITS.author);
         if ('caption' in b) m.caption = multiLine(b.caption, LIMITS.caption);
-        if ('titleJa' in b) m.titleJa = oneLine(b.titleJa, LIMITS.title);
-        if ('titleFr' in b) m.titleFr = oneLine(b.titleFr, LIMITS.title);
+        if ('titleJa' in b || 'titleFr' in b) {
+          const ja = oneLine(b.titleJa, LIMITS.title);
+          const fr = oneLine(b.titleFr, LIMITS.title);
+          const i = m.ideas.findIndex((x) => x.initial);
+          if (!ja && !fr) {
+            if (i !== -1) m.ideas.splice(i, 1);
+          } else if (i !== -1) Object.assign(m.ideas[i], { ja, fr, by: m.author });
+          else m.ideas.unshift({ id: randomId(6), ja, fr, by: m.author, at: m.createdAt, byVoter: m.ownerVoter || null, voters: [], initial: true });
+        }
         return done();
       }
-      // タイトル: みんなで話して決めるので、誰でも入れ直せる
-      if (method === 'PUT' && sub === '/title') {
-        const b = body || {};
-        m.titleJa = oneLine(b.ja, LIMITS.title);
-        m.titleFr = oneLine(b.fr, LIMITS.title);
-        m.titleBy = m.titleJa || m.titleFr ? oneLine(b.name, LIMITS.author) : '';
-        m.titleAt = Date.now();
-        return done();
+      // タイトル案を出す。同じ案がもうあれば、それに +1
+      if (method === 'POST' && sub === '/ideas') {
+        if (!voter) return err(400, 'voter');
+        const ja = oneLine(body?.ja, LIMITS.title);
+        const fr = oneLine(body?.fr, LIMITS.title);
+        if (!ja && !fr) return err(400, 'empty');
+        const same = m.ideas.find((x) => x.ja === ja && x.fr === fr);
+        if (same) {
+          if (!same.voters.includes(voter)) same.voters.push(voter);
+        } else {
+          if (m.ideas.length >= IDEA_MAX) return err(409, 'ideas_full');
+          m.ideas.push({ id: randomId(6), ja, fr, by: oneLine(body?.name, LIMITS.author), at: Date.now(), byVoter: voter, voters: [] });
+        }
+        return done(201);
+      }
+      if ((p = sub.match(/^\/ideas\/([\w-]+)(\/vote)?$/))) {
+        const i = m.ideas.findIndex((y) => y.id === p[1]);
+        if (i === -1) return err(404, 'idea');
+        const x = m.ideas[i];
+        if (method === 'POST' && p[2]) {
+          if (!voter) return err(400, 'voter');
+          const j = x.voters.indexOf(voter);
+          if (body?.on !== false && j === -1) x.voters.push(voter);
+          else if (body?.on === false && j !== -1) x.voters.splice(j, 1);
+          return done();
+        }
+        if (method === 'DELETE' && !p[2]) {
+          if (!((voter && x.byVoter === voter) || (x.initial && isOwner(h, m)))) return err(403, 'forbidden');
+          m.ideas.splice(i, 1);
+          return done();
+        }
       }
       if (method === 'POST' && sub === '/cheer') {
         if (!voter) return err(400, 'voter');
@@ -338,6 +403,7 @@
       }
       if (method === 'POST' && sub === '/like') {
         if (!voter) return err(400, 'voter');
+        if (body?.like !== false && m.ownerVoter && m.ownerVoter === voter) return err(403, 'own'); // 自分の写真にはイイネできない
         const i = m.voters.indexOf(voter);
         if (body?.like !== false && i === -1) m.voters.push(voter);
         else if (body?.like === false && i !== -1) m.voters.splice(i, 1);
@@ -409,6 +475,7 @@
             caption: multiLine(fd.get('caption'), LIMITS.caption),
             titleJa: oneLine(fd.get('titleJa'), LIMITS.title),
             titleFr: oneLine(fd.get('titleFr'), LIMITS.title),
+            voter: voterOf(this._headers),
           });
         }
       } catch (e) {

@@ -426,6 +426,8 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; }
 .like-icon { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; overflow: visible; }
 .like[aria-pressed="true"] { color: var(--heart); }
 .like[aria-pressed="true"] .like-icon { fill: currentColor; }
+/* 自分の写真のハート（押せない。数だけ見える） */
+.like.own, .like.own:hover { color: var(--muted); opacity: .55; cursor: default; }
 .like.pop .like-icon { animation: like-pop .45s cubic-bezier(.2, 1.8, .4, 1); }
 @keyframes like-pop {
   0% { transform: scale(1); }
@@ -723,9 +725,51 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; }
 }
 .v-info { font-size: 12.5px; color: var(--muted); }
 .v-head .link { margin-right: -4px; }
-.title-btn { margin-top: -2px; }
-/* タイトルを決める欄（その場で話し合いながら入れる） */
+/* タイトル案（みんなが出して、+1 で決める） */
+.ideas { margin-top: 14px; display: grid; gap: 8px; }
+.ideas-h { margin: 0; font-family: var(--serif); font-size: 15px; font-weight: 700; letter-spacing: .04em; }
+.ideas-help { margin: -2px 0 2px; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.idea-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.idea {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.idea.top { border-color: var(--gold); box-shadow: inset 3px 0 0 var(--gold); }
+.idea-text { display: grid; gap: 2px; min-width: 0; font-family: var(--serif); font-weight: 700; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.idea-meta { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 2px; font-family: inherit; font-weight: 400; font-size: 12px; color: var(--muted); }
+.idea-tag.now { color: var(--gold); font-weight: 700; }
+.idea-empty { padding: 4px 0; font-size: 13px; color: var(--muted); }
+.idea-vote {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+/* 「+1」と票の数のあいだに区切り線（「+10」と読めないように） */
+.iv-n { min-width: 1.4em; padding-left: 7px; border-left: 1px solid color-mix(in srgb, currentColor 35%, transparent); text-align: center; }
+.idea-vote[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+.idea-vote:disabled { opacity: .6; }
+.idea-del { min-width: 30px; min-height: 30px; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 13px; }
+.idea-del:hover { color: var(--text); }
+/* 案を出す欄 */
 .title-form { align-self: stretch; display: grid; gap: 6px; }
+.title-form .btn { justify-self: end; }
 .title-form input {
   width: 100%;
   padding: 8px 10px;
@@ -737,7 +781,6 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; }
   font-size: 16px; /* iOS のズームを防ぐ */
 }
 .title-form input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-.title-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 .v-panel .btn { background: var(--surface); border-color: var(--line); color: var(--text); }
 .v-panel .btn.primary { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
@@ -807,6 +850,18 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; }
 .pv { position: relative; }
 .pv img, .pv .ph { display: block; width: 96px; height: 96px; object-fit: contain; padding: 5px; border: 4px solid var(--frame); background: var(--mat); font-size: 16px; }
 .pv-fields { display: grid; gap: 6px; min-width: 0; }
+.pv-label { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.pv-fields input {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 16px; /* iOS のズームを防ぐ */
+}
+.pv-fields input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .pv-fields textarea {
   width: 100%;
   min-height: 96px;
