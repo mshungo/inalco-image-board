@@ -32,7 +32,6 @@ const config = {
   maxFilesPerHour: num('MAX_FILES_PER_HOUR', 300),
   maxTotalMb: num('MAX_TOTAL_MB', 5000),
   displayMaxPx: Math.min(num('DISPLAY_MAX_PX', 2560), 16000),
-  keepOriginal: str('KEEP_ORIGINAL', 'true') !== 'false',
   uploadPassword: str('UPLOAD_PASSWORD'),
   // オーサー（管理者）: GitHub ログイン
   githubClientId: str('GITHUB_CLIENT_ID'),
@@ -71,7 +70,7 @@ function publicMeta(m, voter = null) {
   // proposals / titleVotes / tags / comments / titleBy / titleAt は以前の版の名残。出さない
   const {
     deleteKeyHash, ownerVoter, voters = [], reactions = {}, cheers = {}, ideas = [],
-    comments, proposals, titleVotes, tags, titleBy, titleAt, ...rest
+    comments, proposals, titleVotes, tags, titleBy, titleAt, hasOriginal, ...rest
   } = m;
   const top = topIdea(ideas);
   return {
@@ -145,7 +144,7 @@ const multiLine = (s, max) =>
     .trim()
     .slice(0, max);
 
-const LIMITS = { author: 40, caption: 600, title: 60 };
+const LIMITS = { author: 40, caption: 600, title: 120 };
 
 // アップロードした本人か（アップロード時に渡した削除・編集キーを持っているか）
 function isOwner(req, m) {
@@ -322,7 +321,7 @@ async function normalize(buf, ext, mime) {
   }
   if (best && best.meta.width >= 64) return best;
 
-  // 6) それでも無理なら、プレビューなしで原本だけ保管
+  // 6) それでも無理なら受け付けない（原本は保存しないので、表示できないファイルは置けない）
   return { input: null, via: 'none' };
 }
 
@@ -350,6 +349,12 @@ async function processFile(file, room, { author, caption, titleJa, titleFr, vote
   const name = fixName(file.originalname);
   const ext = extOf(name);
   const norm = await normalize(buf, ext, file.mimetype);
+  if (!norm.input) {
+    const e = new Error('表示用に変換できませんでした');
+    e.status = 422;
+    e.expose = true;
+    throw e;
+  }
 
   const id = newId();
   const dir = dirOf(id);
@@ -383,11 +388,6 @@ async function processFile(file, room, { author, caption, titleJa, titleFr, vote
         .toFile(path.join(dir, 'thumb.webp'));
       diskBytes += di.size + ti.size;
     }
-    const keepOriginal = config.keepOriginal || !norm.input;
-    if (keepOriginal) {
-      await fs.copyFile(file.path, path.join(dir, 'original'));
-      diskBytes += buf.length;
-    }
 
     const now = Date.now();
     const meta = {
@@ -403,8 +403,7 @@ async function processFile(file, room, { author, caption, titleJa, titleFr, vote
       width,
       height,
       animated,
-      hasPreview: Boolean(norm.input),
-      hasOriginal: keepOriginal,
+      hasPreview: true,
       format: norm.via,
       createdAt: now,
       updatedAt: now,
@@ -753,7 +752,7 @@ app.post('/api/images/:id/ideas', express.json({ limit: '8kb' }), async (req, re
   if (!ja && !fr) return res.status(400).json({ error: 'empty' });
   const same = m.ideas.find((x) => x.ja === ja && x.fr === fr);
   if (same) {
-    if (!same.voters.includes(voter)) same.voters.push(voter);
+    if (same.byVoter !== voter && !same.voters.includes(voter)) same.voters.push(voter);
   } else {
     if (m.ideas.length >= IDEA_MAX) return res.status(409).json({ error: 'ideas_full' });
     m.ideas.push({ id: newIdeaId(), ja, fr, by: oneLine(b.name, LIMITS.author), at: Date.now(), byVoter: voter, voters: [] });
@@ -774,10 +773,32 @@ app.post('/api/images/:id/ideas/:idea/vote', express.json({ limit: '1kb' }), asy
   const x = m.ideas.find((y) => y.id === req.params.idea);
   if (!x) return res.status(404).json({ error: 'idea' });
   const want = req.body?.on !== false;
+  if (want && x.byVoter && x.byVoter === voter) return res.status(403).json({ error: 'own_idea' });
   const i = x.voters.indexOf(voter);
   if (want && i === -1 && x.voters.length < 20000) x.voters.push(voter);
   else if (!want && i !== -1) x.voters.splice(i, 1);
   else return res.json({ image: publicMeta(m, voter) });
+  m.updatedAt = Date.now();
+  await saveMeta(m);
+  notifyRoom(m.room);
+  res.json({ image: publicMeta(m, voter) });
+});
+
+// 案を直す（{ ja, fr }。出した人とオーサー。仮タイトルはアップロードした本人も）。+1 の数はそのまま
+app.patch('/api/images/:id/ideas/:idea', express.json({ limit: '8kb' }), async (req, res) => {
+  const m = getLive(req.params.id);
+  if (!m) return res.status(404).json({ error: 'not_found' });
+  const voter = voterOf(req);
+  if (!rateOk(`idea:${req.ip}`, 300)) return res.status(429).json({ error: 'rate' });
+  const x = m.ideas.find((y) => y.id === req.params.idea);
+  if (!x) return res.status(404).json({ error: 'idea' });
+  const ok = (voter && x.byVoter === voter) || adminOf(req) || (x.initial && isOwner(req, m));
+  if (!ok) return res.status(403).json({ error: 'forbidden' });
+  const ja = oneLine(req.body?.ja, LIMITS.title);
+  const fr = oneLine(req.body?.fr, LIMITS.title);
+  if (!ja && !fr) return res.status(400).json({ error: 'empty' });
+  x.ja = ja;
+  x.fr = fr;
   m.updatedAt = Date.now();
   await saveMeta(m);
   notifyRoom(m.room);
@@ -804,15 +825,10 @@ app.delete('/api/images/:id/ideas/:idea', async (req, res) => {
 app.get('/f/:id/:kind', (req, res) => {
   const m = getLive(req.params.id);
   const kind = req.params.kind;
-  if (!m || !['display', 'thumb', 'original'].includes(kind)) return res.status(404).end();
+  // 原本は配らない（表示用とサムネイルだけ）
+  if (!m || !['display', 'thumb'].includes(kind) || !m.hasPreview) return res.status(404).end();
   const left = Math.max(0, Math.floor((m.expiresAt - Date.now()) / 1000));
   const headers = { 'Cache-Control': `private, max-age=${left}, immutable` };
-  if (kind === 'original') {
-    if (!m.hasOriginal) return res.status(404).end();
-    // 原本はどんな中身でもブラウザで実行させず、必ずダウンロードとして渡す
-    return res.download(path.join(dirOf(m.id), 'original'), m.name, { headers: { ...headers, 'Content-Type': 'application/octet-stream' } });
-  }
-  if (!m.hasPreview) return res.status(404).end();
   res.sendFile(path.join(dirOf(m.id), `${kind}.webp`), { headers });
 });
 

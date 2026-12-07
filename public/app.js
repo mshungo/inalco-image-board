@@ -34,11 +34,12 @@ const I18N = {
   uploading: (p) => [`アップロード中 ${p}%`, `Envoi ${p} %`],
   converting: ['変換中…', 'Conversion…'],
   done: ['完了', 'Terminé'],
-  leftTitle: (h, m) => [`残り ${h}時間${m}分`, `encore ${h} h ${pad2(m)}`],
-  soon: ['まもなく削除', 'bientôt supprimée'],
+  // 投稿からの経過時間（プレートのいちばん上）
+  justNow: ['たった今', 'à l’instant'],
+  agoMin: (n) => [`${n}分前`, `il y a ${n} min`],
+  agoHour: (h, m) => [`${h}時間${m}分前`, `il y a ${h} h ${pad2(m)}`],
+  postedAt: (at) => [`${at} に投稿`, `publiée à ${at}`],
   anonymous: ['名無し', 'Anonyme'],
-  download: ['原本を保存', 'Télécharger l’original'],
-  downloadWebp: ['画像を保存', 'Télécharger l’image'],
   copy: ['リンクをコピー', 'Copier le lien'],
   copied: ['リンクをコピーしました', 'Lien copié'],
   copyFail: ['コピーできませんでした', 'Impossible de copier'],
@@ -78,17 +79,29 @@ const I18N = {
   cheer: ['連打で盛り上げる', 'Tapez pour applaudir'],
   reactFail: ['絵文字を送れませんでした', 'Impossible d’envoyer la réaction'],
   confirmCount: (n) => [`${n} 枚をアップロード`, `Envoyer ${n} image${n > 1 ? 's' : ''}`],
-  yourName: ['お名前', 'Votre nom'],
+  // 名前: はじめに聞く（下の名前をアルファベットで。呼びやすいように）
+  nameTitle: ['お名前を教えてください', 'Comment vous appelez-vous ?'],
+  nameHelp: ['下の名前をアルファベットで（例: Hanako, Léa）', 'Votre prénom en lettres latines (ex. : Hanako, Léa)'],
+  yourName: ['下の名前', 'Prénom'],
+  nameBad: ['アルファベットで入れてください（例: Hanako）', 'Écrivez-le en lettres latines (ex. : Hanako)'],
+  nameStart: ['はじめる', 'Commencer'],
+  changeName: ['名前を変える', 'Changer de nom'],
   // 画像のタイトル。みんなが「タイトル案」を出し、いいと思う案に +1。票がいちばん多い案がタイトルになる
   untitled: ['無題', 'Sans titre'],
   tempTitle: ['仮タイトル', 'Titre provisoire'],
   ideasH: ['タイトル案', 'Propositions de titre'],
-  ideasHelp: ['いいと思う案に「+1」。票がいちばん多い案がタイトルになります', 'Votez « +1 » pour vos préférées : la plus votée devient le titre'],
+  ideasHelp: ['いいと思う案に「+1」（自分の案には押せません）。票がいちばん多い案がタイトルになります', 'Votez « +1 » pour vos préférées (pas pour les vôtres) : la plus votée devient le titre'],
   noIdeas: ['まだ案はありません', 'Pas encore de proposition'],
   propose: ['案を出す', 'Proposer'],
   vote: ['この案に +1', 'Voter +1 pour ce titre'],
   nowTitle: ['いまのタイトル', 'Titre actuel'],
   delIdea: ['この案を取り消す', 'Retirer cette proposition'],
+  editIdea: ['この案を直す', 'Modifier cette proposition'],
+  ownIdea: ['自分の案には +1 できません', 'Impossible de voter pour sa propre proposition'],
+  // タイトルは日本語・フランス語の両方がのぞましい。片方だけなら確かめる
+  noJa: ['日本語のタイトルがありません。このままでいいですか？', 'Il manque le titre en japonais. Continuer quand même ?'],
+  noFr: ['フランス語のタイトルがありません。このままでいいですか？', 'Il manque le titre en français. Continuer quand même ?'],
+  oneLangMany: (n) => [`仮タイトルが日本語かフランス語の片方だけの写真が ${n} 枚あります。このままでいいですか？`, `${n} photo(s) n’ont un titre provisoire que dans une seule langue. Continuer quand même ?`],
   confirmDelIdea: ['この案を取り消しますか？', 'Retirer cette proposition ?'],
   ideaFail: ['案を送れませんでした', 'Impossible d’envoyer la proposition'],
   titleJaPh: ['日本語', 'japonais'],
@@ -114,6 +127,7 @@ const I18N = {
     network: ['通信エラーです', 'Erreur réseau'],
     forbidden: ['これができるのはアップロードした人とオーサーだけです', 'Réservé à la personne qui a envoyé l’image et à l’auteur'],
     own: ['自分の写真にはイイネできません', 'Impossible d’aimer sa propre photo'],
+    own_idea: ['自分の案には +1 できません', 'Impossible de voter pour sa propre proposition'],
     empty: ['日本語かフランス語のどちらかを入れてください', 'Écrivez en japonais ou en français'],
     ideas_full: ['案がいっぱいです。いらない案を取り消してください', 'Trop de propositions : retirez-en une'],
     idea: ['この案は見つかりません', 'Proposition introuvable'],
@@ -174,8 +188,18 @@ function loadVoter() {
   return v;
 }
 
-const myName = () => localStorage.getItem('inalco.author') || '';
-const setMyName = (n) => localStorage.setItem('inalco.author', n.trim());
+// 名前は、はじめに聞いた「下の名前（アルファベット）」。アップロードとタイトル案に使う
+const NAME_RE = /^\p{Script=Latin}+(?:[ '’.-]\p{Script=Latin}+)*$/u;
+const tidyName = (n) => {
+  const s = String(n || '').normalize('NFC').trim().replace(/\s+/g, ' ');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+const validName = (n) => n.length >= 1 && n.length <= 20 && NAME_RE.test(n);
+const myName = () => {
+  const n = localStorage.getItem('inalco.name') || '';
+  return validName(n) ? n : '';
+};
+const setMyName = (n) => localStorage.setItem('inalco.name', n);
 const serverNow = () => Date.now() + state.offset;
 const canEdit = (m) => state.me.admin || Boolean(state.keys[m.id]);
 const isOwnPhoto = (m) => Boolean(m.mine || state.keys[m.id]);
@@ -188,14 +212,16 @@ function fmtSize(b) {
   return `${(b / 1024 / 1024).toFixed(1)} MB`;
 }
 
-// 残り時間は ⏳ 23:59 の形（どちらの言語でも読める）。詳しい文はツールチップに
-function remaining(m) {
-  const ms = m.expiresAt - serverNow();
-  if (ms <= 60_000) return { short: '⏳ 0:00', long: t('soon') };
-  const total = Math.floor(ms / 60_000);
-  const h = Math.floor(total / 60);
-  const min = total % 60;
-  return { short: `⏳ ${h}:${pad2(min)}`, long: t('leftTitle', h, min) };
+// 投稿からの経過時間（「12分前 / il y a 12 min」）。投稿した時刻はツールチップに
+function paintWhen(node, m) {
+  const min = Math.max(0, Math.floor((serverNow() - m.createdAt) / 60_000));
+  if (min < 1) bi(node, 'justNow');
+  else if (min < 60) bi(node, 'agoMin', min);
+  else bi(node, 'agoHour', Math.floor(min / 60), min % 60);
+  const d = new Date(m.createdAt);
+  node.title = t('postedAt', `${d.getHours()}:${pad2(d.getMinutes())}`);
+  node.dataset.whenId = m.id;
+  return node;
 }
 
 let toastTimer;
@@ -462,16 +488,10 @@ function card(m) {
   li.append(slot);
 
   const plaque = el('div', 'plaque');
-  plaque.append(plaqueTitle(m, el('p', 'p-title')));
+  plaque.append(paintWhen(el('p', 'p-when'), m), plaqueTitle(m, el('p', 'p-title')));
   if (m.caption) plaque.append(el('p', 'p-caption', m.caption));
   const by = el('p', 'p-by');
   by.append(el('span', 'who', authorLabel(m.author)));
-  const left = el('span', 'left');
-  left.dataset.leftId = m.id;
-  const rem = remaining(m);
-  left.textContent = rem.short;
-  left.title = rem.long;
-  by.append(left);
   plaque.append(by);
   const actions = el('div', 'p-actions');
   actions.append(likeButton(m), cheerButton(m), reactionBar(m));
@@ -518,12 +538,9 @@ function tick() {
     state.images = state.images.filter((m) => m.expiresAt > serverNow());
     renderGrid();
   }
-  for (const s of document.querySelectorAll('[data-left-id]')) {
-    const m = byId(s.dataset.leftId);
-    if (!m) continue;
-    const rem = remaining(m);
-    s.textContent = rem.short;
-    s.title = rem.long;
+  for (const s of document.querySelectorAll('[data-when-id]')) {
+    const m = byId(s.dataset.whenId);
+    if (m) paintWhen(s, m);
   }
 }
 
@@ -1048,7 +1065,7 @@ function titleInput(i, lang) {
   const inp = el('input');
   inp.type = 'text';
   inp.lang = lang;
-  inp.maxLength = 60;
+  inp.maxLength = 120;
   inp.autocomplete = 'off';
   inp.placeholder = t(lang === 'ja' ? 'titleJaPh' : 'titleFrPh');
   inp.value = info.titles[i][lang];
@@ -1122,6 +1139,7 @@ function renderPreviews() {
 }
 
 function openUploadDialog(files) {
+  if (!myName()) return askName(); // 名前がまだなら先に聞く
   if (infoDlg.open) {
     if (info.mode === 'upload') {
       info.files.push(...files); // 確認中に追加で貼り付け・ドロップされた分
@@ -1133,7 +1151,6 @@ function openUploadDialog(files) {
   }
   info = { mode: 'upload', files: [...files], captions: files.map(() => ''), titles: files.map(() => ({ ja: '', fr: '' })), urls: [], id: null };
   bi($('#infoOk'), 'yesUpload');
-  $('#fName').value = myName();
   renderPreviews();
   infoDlg.showModal();
 }
@@ -1144,7 +1161,6 @@ function openEditDialog(m) {
   info = { mode: 'edit', files: [], captions: [m.caption || ''], titles: [{ ja: first?.ja || '', fr: first?.fr || '' }], urls: [], id: m.id };
   bi($('#infoTitle'), 'edit');
   bi($('#infoOk'), 'save');
-  $('#fName').value = m.author || '';
   renderPreviews();
   infoDlg.showModal();
 }
@@ -1158,16 +1174,18 @@ $('#infoCancel').addEventListener('click', () => infoDlg.close());
 
 $('#infoForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const fields = {
-    author: $('#fName').value.trim(),
-  };
-  setMyName(fields.author);
   const captions = info.captions.map((c) => c.trim());
   const titles = info.titles.map((x) => ({ titleJa: (x?.ja || '').trim(), titleFr: (x?.fr || '').trim() }));
+  // 仮タイトルが日本語・フランス語の片方だけなら「このままでいいですか？」
+  const oneLang = titles.filter((x) => Boolean(x.titleJa) !== Boolean(x.titleFr));
+  if (oneLang.length) {
+    const msg = titles.length === 1 ? pair(oneLang[0].titleJa ? 'noFr' : 'noJa') : pair('oneLangMany', oneLang.length);
+    if (!confirm(msg.join('\n'))) return;
+  }
   if (info.mode === 'upload') {
     const files = info.files;
     infoDlg.close();
-    enqueue(files.map((file, i) => ({ file, caption: captions[i], ...titles[i] })), fields);
+    enqueue(files.map((file, i) => ({ file, caption: captions[i], ...titles[i] })), { author: myName() });
     return;
   }
   if (info.mode === 'edit') {
@@ -1175,7 +1193,7 @@ $('#infoForm').addEventListener('submit', async (e) => {
     const headers = { 'Content-Type': 'application/json' };
     if (state.keys[id]) headers['X-Delete-Key'] = state.keys[id].key;
     $('#infoOk').disabled = true;
-    const r = await api(`/api/images/${id}`, { method: 'PATCH', headers, body: JSON.stringify({ ...fields, caption: captions[0], ...titles[0] }) });
+    const r = await api(`/api/images/${id}`, { method: 'PATCH', headers, body: JSON.stringify({ caption: captions[0], ...titles[0] }) });
     $('#infoOk').disabled = false;
     if (!r.ok) return toast(r.status === 403 ? errText('forbidden') : t('saveFail'));
     applyServerImage(r.data.image);
@@ -1430,16 +1448,6 @@ function showViewer(id) {
     ph.hidden = false;
     ph.textContent = (m.ext || '?').toUpperCase();
   }
-  const dl = $('#vDownload');
-  if (m.hasOriginal) {
-    dl.href = fileUrl(m.id, 'original');
-    dl.download = m.name;
-    bi(dl, 'download');
-  } else {
-    dl.href = fileUrl(m.id, 'display');
-    dl.download = `${m.name.replace(/\.[^.]+$/, '')}.webp`;
-    bi(dl, 'downloadWebp');
-  }
   $('#vDelete').hidden = !canEdit(m);
   $('#vLike').dataset.likeId = m.id;
   paintLike($('#vLike'), m);
@@ -1455,6 +1463,7 @@ function showViewer(id) {
     $('.v-panel').scrollTop = 0;
     $('#tJa').value = '';
     $('#tFr').value = '';
+    ideaEdit = null;
   }
   renderPanel(m);
 }
@@ -1466,10 +1475,11 @@ function renderPanel(m) {
   $('#vAuthor').textContent = authorLabel(m.author);
   $('#vCaption').textContent = m.caption || '';
   $('#vCaption').hidden = !m.caption;
-  $('#vInfo').textContent = remaining(m).short;
+  paintWhen($('#vWhen'), m);
   renderIdeas(m);
-  // 名前・仮タイトル・キャプションは、投稿した人（とオーサー）だけ
+  // 仮タイトル・キャプションは、投稿した人（とオーサー）だけ
   $('#vEdit').hidden = !canEdit(m);
+  $('.v-head').hidden = !canEdit(m);
 }
 
 $('#vEdit').addEventListener('click', () => {
@@ -1484,14 +1494,84 @@ function topIdeaOf(m) {
   return best;
 }
 
+// タイトルは日本語・フランス語の両方がのぞましい。片方だけなら「このままでいいですか？」
+function okOneLang(ja, fr) {
+  if (Boolean(ja) === Boolean(fr)) return true;
+  return confirm(pair(ja ? 'noFr' : 'noJa').join('\n'));
+}
+
+// 直している案（{ imageId, ideaId, ja, fr }）。直しているあいだは一覧を描き直さない（入力が消えないように）
+let ideaEdit = null;
+const canFixIdea = (m, x) => x.own || state.me.admin || (x.initial && Boolean(state.keys[m.id]));
+
+function ideaEditor(m, x) {
+  const f = el('form', 'idea-edit');
+  const input = (lang) => {
+    const inp = el('input');
+    inp.type = 'text';
+    inp.lang = lang;
+    inp.maxLength = 120;
+    inp.autocomplete = 'off';
+    inp.placeholder = t(lang === 'ja' ? 'titleJaPh' : 'titleFrPh');
+    inp.value = ideaEdit[lang];
+    inp.addEventListener('input', () => (ideaEdit[lang] = inp.value));
+    return inp;
+  };
+  const ja = input('ja');
+  const fr = input('fr');
+  const row = el('div', 'idea-edit-actions');
+  const cancel = bi(el('button', 'btn small'), 'cancel');
+  cancel.type = 'button';
+  cancel.addEventListener('click', () => closeIdeaEdit(m.id));
+  const save = bi(el('button', 'btn small primary'), 'save');
+  save.type = 'submit';
+  row.append(cancel, save);
+  f.append(ja, fr, row);
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const a = ja.value.trim();
+    const b = fr.value.trim();
+    if (!a && !b) return toast(errText('empty'));
+    if (!okOneLang(a, b)) return;
+    save.disabled = true;
+    const r = await api(`/api/images/${m.id}/ideas/${x.id}`, { method: 'PATCH', headers: ideaHeaders(m.id), body: JSON.stringify({ ja: a, fr: b }) });
+    save.disabled = false;
+    if (!r.ok) return ideaError(r);
+    ideaEdit = null;
+    applyServerImage(r.data.image);
+  });
+  f.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      closeIdeaEdit(m.id);
+    }
+  });
+  return f;
+}
+function closeIdeaEdit(id) {
+  ideaEdit = null;
+  const m = byId(id);
+  if (m && state.viewerId === id) renderIdeas(m);
+}
+
 function renderIdeas(m) {
   const list = $('#vIdeas');
+  if (ideaEdit && ideaEdit.imageId === m.id && list.querySelector('.idea-editing')) return;
   const ideas = m.ideas || [];
   if (!ideas.length) return list.replaceChildren(bi(el('li', 'idea-empty'), 'noIdeas'));
   const top = topIdeaOf(m);
   list.replaceChildren(
-    ...ideas.map((x) => {
+    ...ideas.map((x, n) => {
       const li = el('li', x === top ? 'idea top' : 'idea');
+      // 番号（「3 番に +1」と話しやすいように。出た順）
+      li.append(el('span', 'idea-no', String(n + 1)));
+      if (ideaEdit && ideaEdit.imageId === m.id && ideaEdit.ideaId === x.id) {
+        li.classList.add('idea-editing');
+        const f = ideaEditor(m, x);
+        li.append(f);
+        queueMicrotask(() => f.querySelector('input')?.focus());
+        return li;
+      }
       const text = el('div', 'idea-text');
       if (x.ja) text.append(el('span', 'i-ja', x.ja));
       if (x.fr) text.append(el('span', 'i-fr', x.fr));
@@ -1506,9 +1586,26 @@ function renderIdeas(m) {
       v.setAttribute('aria-pressed', String(Boolean(x.voted)));
       v.setAttribute('aria-label', `${t('vote')} ${x.votes}`);
       v.append(el('span', 'iv-plus', '+1'), el('span', 'iv-n', String(x.votes)));
-      v.addEventListener('click', () => voteIdea(m.id, x.id, !x.voted, v));
+      if (x.own) {
+        // 自分の案には +1 できない
+        v.classList.add('own');
+        v.title = t('ownIdea');
+        v.setAttribute('aria-disabled', 'true');
+        v.addEventListener('click', () => toast(t('ownIdea')));
+      } else v.addEventListener('click', () => voteIdea(m.id, x.id, !x.voted, v));
       li.append(text, v);
-      if (x.own || state.me.admin || (x.initial && state.keys[m.id])) {
+      if (canFixIdea(m, x)) {
+        const fix = el('button', 'idea-fix', '✎');
+        fix.type = 'button';
+        fix.title = t('editIdea');
+        fix.setAttribute('aria-label', t('editIdea'));
+        fix.addEventListener('click', () => {
+          ideaEdit = { imageId: m.id, ideaId: x.id, ja: x.ja || '', fr: x.fr || '' };
+          renderIdeas(m);
+        });
+        li.append(fix);
+      }
+      if (canFixIdea(m, x)) {
         const d = el('button', 'idea-del', '✕');
         d.type = 'button';
         d.title = t('delIdea');
@@ -1554,6 +1651,7 @@ $('#ideaForm').addEventListener('submit', async (e) => {
     $('#tJa').focus();
     return toast(errText('empty'));
   }
+  if (!okOneLang(ja, fr)) return (ja ? $('#tFr') : $('#tJa')).focus();
   const btn = $('#tSave');
   btn.disabled = true;
   const r = await api(`/api/images/${id}/ideas`, { method: 'POST', headers: ideaHeaders(id), body: JSON.stringify({ ja, fr, name: myName() }) });
@@ -1624,7 +1722,7 @@ $('#vImg').addEventListener('dblclick', (e) => likeByGesture(e.clientX, e.client
 
 const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
 document.addEventListener('keydown', (e) => {
-  if (viewer.hidden || infoDlg.open || typing(e)) return;
+  if (viewer.hidden || infoDlg.open || nameDlg.open || typing(e)) return;
   if (e.key === 'Escape') closeViewer();
   else if (e.key === 'ArrowLeft') step(-1);
   else if (e.key === 'ArrowRight') step(1);
@@ -1706,12 +1804,51 @@ function listen() {
   });
 }
 
+// ------------------------------------------------------------ 名前（はじめに聞く。下の名前をアルファベットで）
+const nameDlg = $('#nameDlg');
+function renderMe() {
+  const n = myName();
+  $('#meBtn').hidden = !n;
+  $('#meBtn').textContent = n ? `👤 ${n}` : '';
+  $('#meBtn').title = t('changeName');
+}
+function askName() {
+  if (nameDlg.open) return;
+  const first = !myName();
+  $('#nName').value = myName();
+  $('#nName').placeholder = 'Hanako';
+  $('#nameErr').textContent = '';
+  $('#nameCancel').hidden = first; // はじめのときは閉じられない
+  nameDlg.showModal();
+  $('#nName').focus();
+}
+// 名前がまだないときは、Esc で閉じない
+nameDlg.addEventListener('cancel', (e) => {
+  if (!myName()) e.preventDefault();
+});
+$('#nameCancel').addEventListener('click', () => nameDlg.close());
+$('#nameForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const n = tidyName($('#nName').value);
+  if (!validName(n)) {
+    $('#nameErr').textContent = t('nameBad');
+    $('#nName').focus();
+    return;
+  }
+  setMyName(n);
+  renderMe();
+  nameDlg.close();
+});
+$('#meBtn').addEventListener('click', askName);
+
 // ------------------------------------------------------------ 起動
 async function main() {
   // サーバーにつながるまで数秒おきに再試行
   while (!(state.config = (await api('/api/config')).data)) await sleep(3000);
   await loadMe();
   $('#pwField').hidden = !state.config.uploadPasswordRequired;
+  renderMe();
+  if (!myName()) askName();
 
   const m = pagePath().match(/^\/r\/([^/]+)(?:\/i\/([A-Za-z0-9_-]{12}))?\/?$/);
   const room = m && decodeURIComponent(m[1]);
