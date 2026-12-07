@@ -6,10 +6,10 @@
   const ROOMS = ['1', '2', '3'];
   const TTL = 24 * 3600_000;
   const MAX_FILE_MB = 30;
-  const LIMITS = { author: 40, caption: 600, title: 60 };
+  const LIMITS = { author: 40, caption: 600, title: 120 };
   const ROOT = new URL('./', document.currentScript.src); // demo/ のフォルダ
   const BASE = (document.documentElement.dataset.base || '').replace(/\/+$/, '');
-  const SEEDED_KEY = 'inalco.demo.v12'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
+  const SEEDED_KEY = 'inalco.demo.v13'; // 見本の中身を変えたら番号を上げる（前の見本は消して入れ直す）
 
   // GitHub Pages では /demo/r/1 のような場所を直接開けないので、入口のページが ?path=/r/1 を付けて連れてくる
   const q = new URLSearchParams(location.search);
@@ -18,7 +18,7 @@
   }
 
   // ---------------------------------------------------------------- 保存（IndexedDB。使えなければメモリだけ）
-  const images = new Map(); // id -> { id, meta, display, thumb, original }
+  const images = new Map(); // id -> { id, meta, display, thumb }（原本は持たない）
   const dbp = new Promise((resolve) => {
     try {
       const r = indexedDB.open('inalco-demo', 1);
@@ -52,7 +52,7 @@
   // ---------------------------------------------------------------- 公開用の情報（server.js の publicMeta と同じ形）
   function publicMeta(m, voter) {
     // comments・tags・titleBy・titleAt は以前の版の名残
-    const { deleteKey, ownerVoter, voters, reactions = {}, cheers = {}, ideas = [], comments, tags, titleBy, titleAt, ...rest } = m;
+    const { deleteKey, ownerVoter, voters, reactions = {}, cheers = {}, ideas = [], comments, tags, titleBy, titleAt, hasOriginal, original, ...rest } = m;
     const top = topIdea(ideas);
     return {
       ...rest,
@@ -131,11 +131,10 @@
     if (!bmp && !/^image\//.test(file.type) && !/^(heic|heif|hif|avif|jxl|tiff?|psd|dng|cr2|cr3|nef|arw|orf|rw2|raf)$/.test(ext)) {
       return { status: 415, json: { error: 'not_image' } };
     }
-    const rec = { id: randomId(9), display: null, thumb: null, original: file.size <= 15 * 1024 * 1024 ? file : null };
-    if (bmp) {
-      rec.display = await resized(bmp, 2560, 0.85);
-      rec.thumb = await resized(bmp, 600, 0.78);
-    }
+    if (!bmp) return { status: 422, json: { error: 'process' } }; // 表示できないファイルは置けない（原本は保存しない）
+    const rec = { id: randomId(9), display: null, thumb: null };
+    rec.display = await resized(bmp, 2560, 0.85);
+    rec.thumb = await resized(bmp, 600, 0.78);
     const deleteKey = randomId(18);
     rec.meta = {
       id: rec.id,
@@ -151,9 +150,8 @@
       width: bmp?.width ?? null,
       height: bmp?.height ?? null,
       animated: false,
-      hasPreview: Boolean(bmp),
-      hasOriginal: Boolean(rec.original),
-      format: bmp ? 'browser' : 'none',
+      hasPreview: true,
+      format: 'browser',
       createdAt,
       updatedAt: createdAt,
       expiresAt: createdAt + TTL,
@@ -274,7 +272,7 @@
   };
   function removeImage(id) {
     images.delete(id);
-    for (const k of ['display', 'thumb', 'original']) {
+    for (const k of ['display', 'thumb']) {
       const u = urls.get(`${id}/${k}`);
       if (u) URL.revokeObjectURL(u);
       urls.delete(`${id}/${k}`);
@@ -353,7 +351,7 @@
         if (!ja && !fr) return err(400, 'empty');
         const same = m.ideas.find((x) => x.ja === ja && x.fr === fr);
         if (same) {
-          if (!same.voters.includes(voter)) same.voters.push(voter);
+          if (same.byVoter !== voter && !same.voters.includes(voter)) same.voters.push(voter); // 自分の案には +1 しない
         } else {
           if (m.ideas.length >= IDEA_MAX) return err(409, 'ideas_full');
           m.ideas.push({ id: randomId(6), ja, fr, by: oneLine(body?.name, LIMITS.author), at: Date.now(), byVoter: voter, voters: [] });
@@ -366,13 +364,24 @@
         const x = m.ideas[i];
         if (method === 'POST' && p[2]) {
           if (!voter) return err(400, 'voter');
+          if (body?.on !== false && x.byVoter && x.byVoter === voter) return err(403, 'own_idea'); // 自分の案には +1 できない
           const j = x.voters.indexOf(voter);
           if (body?.on !== false && j === -1) x.voters.push(voter);
           else if (body?.on === false && j !== -1) x.voters.splice(j, 1);
           return done();
         }
+        const may = (voter && x.byVoter === voter) || (x.initial && isOwner(h, m));
+        // 案を直す（+1 の数はそのまま）
+        if (method === 'PATCH' && !p[2]) {
+          if (!may) return err(403, 'forbidden');
+          const ja = oneLine(body?.ja, LIMITS.title);
+          const fr = oneLine(body?.fr, LIMITS.title);
+          if (!ja && !fr) return err(400, 'empty');
+          Object.assign(x, { ja, fr });
+          return done();
+        }
         if (method === 'DELETE' && !p[2]) {
-          if (!((voter && x.byVoter === voter) || (x.initial && isOwner(h, m)))) return err(403, 'forbidden');
+          if (!may) return err(403, 'forbidden');
           m.ideas.splice(i, 1);
           return done();
         }
@@ -496,7 +505,7 @@
   window.DEMO = {
     fileUrl(id, kind) {
       const rec = images.get(id);
-      const blob = rec?.[kind] || (kind === 'original' ? rec?.display : null);
+      const blob = kind === 'display' || kind === 'thumb' ? rec?.[kind] : null;
       if (!blob) return '';
       const k = `${id}/${kind}`;
       if (!urls.has(k)) urls.set(k, URL.createObjectURL(blob));

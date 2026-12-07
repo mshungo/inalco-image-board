@@ -92,6 +92,29 @@ button, input, textarea { font: inherit; color: inherit; }
   top: 0;
   z-index: 5;
 }
+/* 自分の名前（右上） */
+.me {
+  position: absolute;
+  right: clamp(12px, 4vw, 32px);
+  max-width: 34vw;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.me:hover { border-color: var(--text); }
+@media (max-width: 700px) {
+  .top { justify-content: space-between; }
+  .me { position: static; flex: none; }
+}
+.name-help { margin: 4px 0 0 !important; }
+.name-err { margin: 0 !important; min-height: 1.4em; color: var(--danger, #b42318) !important; font-size: 13px !important; font-weight: 600; }
 .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; min-width: 0; }
 .brand-mark {
   flex: none;
@@ -320,6 +343,9 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; }
   text-align: left;
   box-shadow: 0 1px 1px rgba(0, 0, 0, .1), 0 4px 12px -4px rgba(0, 0, 0, .14);
 }
+/* 投稿からの経過時間（プレートのいちばん上） */
+.p-when { margin: 0; font-size: 11.5px; color: var(--muted); }
+.v-when { margin: 0; font-size: 12.5px; color: var(--muted); }
 .p-title { margin: 0; display: flex; flex-direction: column; gap: 2px; font-family: var(--serif); line-height: 1.4; overflow-wrap: anywhere; }
 .p-ja, .p-fr { font-weight: 700; font-size: 15px; }
 .untitled { color: var(--muted); font-weight: 500; font-style: italic; }
@@ -369,7 +395,6 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; }
   font-weight: 700;
 }
 .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.left { flex: none; color: var(--muted); font-size: 12px; }
 .card-del {
   position: absolute;
   top: 6px;
@@ -718,12 +743,11 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 4px 10px;
   padding-top: 8px;
   border-top: 1px solid color-mix(in srgb, var(--plaque-text) 14%, transparent);
 }
-.v-info { font-size: 12.5px; color: var(--muted); }
 .v-head .link { margin-right: -4px; }
 /* タイトル案（みんなが出して、+1 で決める） */
 .ideas { margin-top: 14px; display: grid; gap: 8px; }
@@ -732,10 +756,12 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; }
 .idea-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .idea {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: auto;
   align-items: center;
   gap: 6px;
-  padding: 8px 8px 8px 12px;
+  padding: 8px 8px 8px 8px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
@@ -765,6 +791,29 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; }
 .iv-n { min-width: 1.4em; padding-left: 7px; border-left: 1px solid color-mix(in srgb, currentColor 35%, transparent); text-align: center; }
 .idea-vote[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
 .idea-vote:disabled { opacity: .6; }
+/* 案の番号（出た順） */
+.idea-no {
+  align-self: start;
+  min-width: 1.7em;
+  padding-top: 1px;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.idea-no::after { content: "."; }
+.idea.top .idea-no { color: var(--gold); }
+/* 自分の案には +1 できない */
+.idea-vote.own { opacity: .45; cursor: default; }
+.idea-fix { min-width: 30px; min-height: 30px; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; }
+.idea-fix:hover { color: var(--text); }
+/* 案を直す欄 */
+.idea-edit { display: grid; gap: 6px; min-width: 0; }
+.idea-edit input { width: 100%; min-width: 0; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.idea-edit input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.idea-edit-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .idea-del { min-width: 30px; min-height: 30px; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 13px; }
 .idea-del:hover { color: var(--text); }
 /* 案を出す欄 */
