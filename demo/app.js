@@ -101,6 +101,10 @@ const I18N = {
   // タイトルは日本語・フランス語の両方がのぞましい。片方だけなら確かめる
   noJa: ['日本語のタイトルがありません。このままでいいですか？', 'Il manque le titre en japonais. Continuer quand même ?'],
   noFr: ['フランス語のタイトルがありません。このままでいいですか？', 'Il manque le titre en français. Continuer quand même ?'],
+  noTitle: ['日本語／フランス語のタイトルどちらもないですが、いいですか？', 'Il n’y a de titre ni en japonais ni en français. Continuer quand même ?'],
+  noTitleMany: (n) => [`日本語／フランス語のタイトルどちらもない写真が ${n} 枚ありますが、いいですか？`, `${n} photo(s) n’ont de titre ni en japonais ni en français. Continuer quand même ?`],
+  // コメントや質問はボードではなく Zoom で
+  zoomNote: ['コメントや質問をしたければ、Zoom上で発言をしましょう！', 'Pour un commentaire ou une question, prenez la parole sur Zoom !'],
   oneLangMany: (n) => [`仮タイトルが日本語かフランス語の片方だけの写真が ${n} 枚あります。このままでいいですか？`, `${n} photo(s) n’ont un titre provisoire que dans une seule langue. Continuer quand même ?`],
   confirmDelIdea: ['この案を取り消しますか？', 'Retirer cette proposition ?'],
   ideaFail: ['案を送れませんでした', 'Impossible d’envoyer la proposition'],
@@ -1176,6 +1180,12 @@ $('#infoForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const captions = info.captions.map((c) => c.trim());
   const titles = info.titles.map((x) => ({ titleJa: (x?.ja || '').trim(), titleFr: (x?.fr || '').trim() }));
+  // 仮タイトルが日本語・フランス語のどちらもないなら「いいですか？」
+  const none = titles.filter((x) => !x.titleJa && !x.titleFr);
+  if (none.length) {
+    const msg = titles.length === 1 ? pair('noTitle') : pair('noTitleMany', none.length);
+    if (!confirm(msg.join('\n'))) return;
+  }
   // 仮タイトルが日本語・フランス語の片方だけなら「このままでいいですか？」
   const oneLang = titles.filter((x) => Boolean(x.titleJa) !== Boolean(x.titleFr));
   if (oneLang.length) {
