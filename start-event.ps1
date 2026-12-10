@@ -122,67 +122,80 @@ try {
   Write-Step 'Cloudflare の公開 URL を発行しています…（開けるようになるまで1分ほどかかります）'
   $ErrorActionPreference = 'Continue'  # cloudflared はログを標準エラーに出すため
   $shown = $false
-  & $cf tunnel --url "http://localhost:$port" --no-autoupdate 2>&1 | ForEach-Object {
-    $line = "$_"
-    if (-not $shown -and $line -match 'https://[-a-z0-9]+\.trycloudflare\.com') {
-      $url = $Matches[0]
-      $shown = $true
-      Write-Step 'URL を発行しました。インターネットから開けるようになるまで待っています…'
-      $reachable = Wait-TunnelReady $url
+  # URL がもらえずに cloudflared が終わったときは（混雑・一時的な回線の切れ目など）、少し待って 3 回までやり直す
+  for ($attempt = 1; $attempt -le 3 -and -not $shown; $attempt++) {
+    if ($attempt -gt 1) {
+      Write-Host "  URL をもらえませんでした。10 秒後にもう一度試します（$attempt / 3 回目）…" -ForegroundColor Yellow
+      Start-Sleep -Seconds 10
+    }
+    $tail = New-Object System.Collections.Generic.List[string]
+    & $cf tunnel --url "http://localhost:$port" --no-autoupdate 2>&1 | ForEach-Object {
+      $line = "$_"
+      if (-not $shown) { $tail.Add($line); if ($tail.Count -gt 6) { $tail.RemoveAt(0) } }
+      if (-not $shown -and $line -match 'https://[-a-z0-9]+\.trycloudflare\.com') {
+        $url = $Matches[0]
+        $shown = $true
+        Write-Step 'URL を発行しました。インターネットから開けるようになるまで待っています…'
+        $reachable = Wait-TunnelReady $url
 
-      # 入口リンクの転送先を、今回の URL に書き換える
-      $entranceSet = $false
-      if ($entranceUrl) {
-        Write-Step '入口リンクの転送先を、今回の URL に書き換えています…（1分ほど）'
-        if (Set-EntranceTarget $entranceRepo $url) {
-          $entranceSet = $true
-          if (-not (Wait-EntranceTarget $entranceUrl $url)) {
-            Write-Host '  ※ 入口リンクへの反映が遅れています。数分以内に切り替わります。' -ForegroundColor Yellow
+        # 入口リンクの転送先を、今回の URL に書き換える
+        $entranceSet = $false
+        if ($entranceUrl) {
+          Write-Step '入口リンクの転送先を、今回の URL に書き換えています…（1分ほど）'
+          if (Set-EntranceTarget $entranceRepo $url) {
+            $entranceSet = $true
+            if (-not (Wait-EntranceTarget $entranceUrl $url)) {
+              Write-Host '  ※ 入口リンクへの反映が遅れています。数分以内に切り替わります。' -ForegroundColor Yellow
+            }
+          } else {
+            Write-Host '  ※ 入口リンクを書き換えられませんでした（gh auth status で GitHub へのログインを確認してください）。今回は下の URL を直接共有してください。' -ForegroundColor Yellow
           }
-        } else {
-          Write-Host '  ※ 入口リンクを書き換えられませんでした（gh auth status で GitHub へのログインを確認してください）。今回は下の URL を直接共有してください。' -ForegroundColor Yellow
         }
-      }
-      $share = if ($entranceSet) { $entranceUrl.TrimEnd('/') } else { $url }
+        $share = if ($entranceSet) { $entranceUrl.TrimEnd('/') } else { $url }
 
-      if (-not $NoOpen) { Set-Clipboard -Value $share }
-      Write-Host ''
-      Write-Host '  ==================================================================' -ForegroundColor Green
-      $copied = if ($NoOpen) { '' } else { '（クリップボードにコピー済み）' }
-      if ($entranceSet) {
-        Write-Host "   公開しました！ 参加者に共有する入口リンク（毎回同じ）$copied" -ForegroundColor Green
-      } else {
-        Write-Host "   公開しました！ 参加者に共有する URL$copied" -ForegroundColor Green
-      }
-      Write-Host ''
-      Write-Host "     $share" -ForegroundColor White
-      Write-Host ''
-      foreach ($r in $rooms) { Write-Host "     ルーム $r : $share/r/$r" }
-      if ($entranceSet) {
+        if (-not $NoOpen) { Set-Clipboard -Value $share }
         Write-Host ''
-        Write-Host "     （今回のボードの URL: $url ）" -ForegroundColor Gray
-      }
-      Write-Host '  ==================================================================' -ForegroundColor Green
-      Write-Host '   ・このウィンドウを閉じると公開が止まります（画像は PC に残ります）' -ForegroundColor Gray
-      if ($entranceSet) {
-        Write-Host '   ・起動し直しても入口リンクは同じです（転送先が自動で切り替わります）' -ForegroundColor Gray
-      } else {
-        Write-Host '   ・起動し直すと URL は変わります。そのときは新しい URL を共有してください' -ForegroundColor Gray
-      }
-      Write-Host '   ・ノート PC はふたを閉じたり電源を抜いたりしないでください' -ForegroundColor Gray
-      Write-Host ''
-      if ($reachable) {
-        if (-not $NoOpen) { Start-Process $url }
-      } else {
-        Write-Host '   ※ この PC からはまだ開けません。1〜2分待ってからブラウザで開いてください。' -ForegroundColor Yellow
-        Write-Host '     それでも「サーバーの IP アドレスが見つかりません」と出るときは、PowerShell で ipconfig /flushdns を実行してください。' -ForegroundColor Yellow
+        Write-Host '  ==================================================================' -ForegroundColor Green
+        $copied = if ($NoOpen) { '' } else { '（クリップボードにコピー済み）' }
+        if ($entranceSet) {
+          Write-Host "   公開しました！ 参加者に共有する入口リンク（毎回同じ）$copied" -ForegroundColor Green
+        } else {
+          Write-Host "   公開しました！ 参加者に共有する URL$copied" -ForegroundColor Green
+        }
         Write-Host ''
+        Write-Host "     $share" -ForegroundColor White
+        Write-Host ''
+        foreach ($r in $rooms) { Write-Host "     ルーム $r : $share/r/$r" }
+        if ($entranceSet) {
+          Write-Host ''
+          Write-Host "     （今回のボードの URL: $url ）" -ForegroundColor Gray
+        }
+        Write-Host '  ==================================================================' -ForegroundColor Green
+        Write-Host '   ・このウィンドウを閉じると公開が止まります（画像は PC に残ります）' -ForegroundColor Gray
+        if ($entranceSet) {
+          Write-Host '   ・起動し直しても入口リンクは同じです（転送先が自動で切り替わります）' -ForegroundColor Gray
+        } else {
+          Write-Host '   ・起動し直すと URL は変わります。そのときは新しい URL を共有してください' -ForegroundColor Gray
+        }
+        Write-Host '   ・ノート PC はふたを閉じたり電源を抜いたりしないでください' -ForegroundColor Gray
+        Write-Host ''
+        if ($reachable) {
+          if (-not $NoOpen) { Start-Process $url }
+        } else {
+          Write-Host '   ※ この PC からはまだ開けません。1〜2分待ってからブラウザで開いてください。' -ForegroundColor Yellow
+          Write-Host '     それでも「サーバーの IP アドレスが見つかりません」と出るときは、PowerShell で ipconfig /flushdns を実行してください。' -ForegroundColor Yellow
+          Write-Host ''
+        }
+      } elseif ($line -match '\bERR\b') {
+        Write-Host "  [cloudflared] $line" -ForegroundColor DarkYellow
       }
-    } elseif ($line -match '\bERR\b') {
-      Write-Host "  [cloudflared] $line" -ForegroundColor DarkYellow
+    }
+    if (-not $shown) {
+      # なぜ終わったのかが分かるように、cloudflared の最後の出力を見せる
+      foreach ($l in $tail) { Write-Host "  [cloudflared] $l" -ForegroundColor DarkGray }
     }
   }
-  if (-not $shown) { Stop-WithError '公開 URL を発行できませんでした。インターネット接続を確認して、もう一度実行してください。' }
+  if (-not $shown) { Stop-WithError '公開 URL を発行できませんでした。インターネット接続を確認して、少し待ってからもう一度実行してください。（上の [cloudflared] の行に理由が出ています）' }
 } finally {
   if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
   [InalcoBoard.Power]::SetThreadExecutionState([uint32]'0x80000000') | Out-Null  # スリープ防止を解除
