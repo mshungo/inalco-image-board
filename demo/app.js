@@ -104,6 +104,7 @@ const I18N = {
   noTitle: ['日本語／フランス語のタイトルどちらもないですが、いいですか？', 'Il n’y a de titre ni en japonais ni en français. Continuer quand même ?'],
   noTitleMany: (n) => [`日本語／フランス語のタイトルどちらもない写真が ${n} 枚ありますが、いいですか？`, `${n} photo(s) n’ont de titre ni en japonais ni en français. Continuer quand même ?`],
   // コメントや質問はボードではなく Zoom で
+  openedFor: ['開いてから', 'page ouverte depuis'],
   zoomNote: ['コメントや質問をしたければ、Zoom上で発言をしましょう！', 'Pour un commentaire ou une question, prenez la parole sur Zoom !'],
   oneLangMany: (n) => [`仮タイトルが日本語かフランス語の片方だけの写真が ${n} 枚あります。このままでいいですか？`, `${n} photo(s) n’ont un titre provisoire que dans une seule langue. Continuer quand même ?`],
   confirmDelIdea: ['この案を取り消しますか？', 'Retirer cette proposition ?'],
@@ -1852,7 +1853,27 @@ $('#nameForm').addEventListener('submit', (e) => {
 $('#meBtn').addEventListener('click', askName);
 
 // ------------------------------------------------------------ 起動
+// ------------------------------------------------------------ 時計（現在時刻と、ページを開いてからの時間）
+const OPENED_AT = Date.now();
+const two = (n) => String(n).padStart(2, '0');
+function paintClock() {
+  const d = new Date();
+  const now = `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+  const e = Math.max(0, Math.floor((Date.now() - OPENED_AT) / 1000));
+  const hh = Math.floor(e / 3600);
+  const mm = Math.floor((e % 3600) / 60);
+  const since = hh ? `${hh}:${two(mm)}:${two(e % 60)}` : `${mm}:${two(e % 60)}`;
+  for (const n of document.querySelectorAll('[data-clock-now]')) if (n.textContent !== now) n.textContent = now;
+  for (const n of document.querySelectorAll('[data-clock-since]')) if (n.textContent !== since) n.textContent = since;
+}
+function startClock() {
+  for (const n of document.querySelectorAll('[data-i18n="openedFor"]')) bi(n, 'openedFor');
+  paintClock();
+  setInterval(paintClock, 250); // 秒の変わり目からずれないように細かく見る（変わったときだけ書き換える）
+}
+
 async function main() {
+  startClock();
   // サーバーにつながるまで数秒おきに再試行
   while (!(state.config = (await api('/api/config')).data)) await sleep(3000);
   await loadMe();

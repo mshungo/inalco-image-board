@@ -92,6 +92,23 @@ button, input, textarea { font: inherit; color: inherit; }
   top: 0;
   z-index: 5;
 }
+/* 時計（左上）: 現在時刻を大きく、その下にページを開いてからの時間 */
+.clock {
+  position: absolute;
+  left: clamp(12px, 4vw, 32px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.clock-now { font-family: var(--serif); font-size: 26px; font-weight: 700; letter-spacing: .03em; }
+.clock-since { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.clock-v { color: var(--text); }
+.clock.dark { position: static; flex: none; align-items: center; color: #eee8de; }
+.clock.dark .clock-now { font-size: 22px; }
+.clock.dark .clock-since { color: #a9a091; }
+.clock.dark .clock-v { color: #eee8de; }
 /* 自分の名前（右上） */
 .me {
   position: absolute;
@@ -110,8 +127,12 @@ button, input, textarea { font: inherit; color: inherit; }
 }
 .me:hover { border-color: var(--text); }
 @media (max-width: 700px) {
-  .top { justify-content: space-between; }
+  .top { justify-content: space-between; flex-wrap: wrap; row-gap: 6px; }
   .me { position: static; flex: none; }
+  .top .brand { flex: 1 1 0; } /* ロゴは縮めて、名前と同じ行に収める */
+  /* スマホでは時計を 1 行にして、ロゴと名前の下に置く */
+  .top .clock { position: static; order: 3; width: 100%; flex-direction: row; justify-content: center; align-items: baseline; gap: 10px; }
+  .top .clock-now { font-size: 22px; }
 }
 .name-help { margin: 4px 0 0 !important; }
 .name-err { margin: 0 !important; min-height: 1.4em; color: var(--danger, #b42318) !important; font-size: 13px !important; font-weight: 600; }
