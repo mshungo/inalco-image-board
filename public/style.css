@@ -216,6 +216,16 @@ h1 {
 .room-num::after { content: ""; display: block; width: 28px; height: 1px; margin: 16px auto 4px; background: var(--gold); }
 .room-name { font-family: var(--serif); font-size: 17px; font-weight: 600; letter-spacing: .06em; }
 .room-count { color: var(--muted); font-size: 13px; letter-spacing: .04em; }
+/* ルームの場所と、そこにいる人 */
+.room-place { font-family: var(--serif); font-size: 14px; color: var(--muted); text-align: center; letter-spacing: .03em; }
+.room-members, .ri-members { list-style: none; margin: 0; padding: 0; }
+.room-members { align-self: stretch; display: grid; gap: 8px; margin: 8px 0 4px; padding-top: 12px; border-top: 1px solid var(--line); text-align: center; font-size: 13.5px; line-height: 1.5; }
+.rm-label { display: block; font-size: 11.5px; color: var(--muted); letter-spacing: .05em; }
+.rm-names { font-weight: 600; overflow-wrap: anywhere; }
+.room-info { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 22px; font-size: 13.5px; }
+.ri-place { margin: 0; font-family: var(--serif); font-weight: 600; letter-spacing: .03em; }
+.ri-members { display: flex; flex-wrap: wrap; gap: 4px 22px; }
+.ri-members .rm-label { display: inline; margin-right: 8px; }
 
 /* ---------- 展示室（作品の壁） */
 .board-head {

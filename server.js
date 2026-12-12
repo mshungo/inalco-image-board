@@ -9,7 +9,7 @@ import bmp from 'bmp-js';
 import decodeIco from 'decode-ico';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync, statSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -618,10 +618,46 @@ app.get('/api/me', (req, res) => {
   res.set('Cache-Control', 'no-store').json({ admin: Boolean(a), login: a?.login || null });
 });
 
+// ルームの名前と、そこにいる人（当日の割り当て）。rooms.local.json に書く。
+// 学生の名前が入るので、このファイルは git に入れない（.gitignore 済み）。書き方は rooms.example.json。
+// ファイルを書き直すと、サーバーを起動し直さなくても次の読み込みから反映される
+const ROOM_INFO_FILE = path.resolve(process.env.ROOM_INFO_FILE || path.join(__dirname, 'rooms.local.json'));
+let roomInfoCache = { mtime: -1, data: {} };
+function roomInfo() {
+  let st;
+  try {
+    st = statSync(ROOM_INFO_FILE);
+  } catch {
+    return {};
+  }
+  if (st.mtimeMs === roomInfoCache.mtime) return roomInfoCache.data;
+  let raw = {};
+  try {
+    raw = JSON.parse(readFileSync(ROOM_INFO_FILE, 'utf8').replace(/^\uFEFF/, ''));
+  } catch (e) {
+    console.warn(`${path.basename(ROOM_INFO_FILE)} を読めません: ${e.message}`);
+  }
+  const s = (v) => oneLine(v, 80);
+  const data = {};
+  for (const id of config.rooms) {
+    const r = raw?.[id];
+    if (!r || typeof r !== 'object') continue;
+    const groups = (Array.isArray(r.groups) ? r.groups : []).slice(0, 6).map((g) => ({
+      ja: s(g?.ja),
+      fr: s(g?.fr),
+      names: (Array.isArray(g?.names) ? g.names : []).slice(0, 20).map(s).filter(Boolean),
+    }));
+    data[id] = { ja: s(r.ja), fr: s(r.fr), groups: groups.filter((g) => g.names.length) };
+  }
+  roomInfoCache = { mtime: st.mtimeMs, data };
+  return data;
+}
+
 app.get('/api/rooms', (req, res) => {
   const counts = Object.fromEntries(config.rooms.map((r) => [r, 0]));
   for (const m of images.values()) if (isLive(m) && m.room in counts) counts[m.room]++;
-  res.set('Cache-Control', 'no-store').json({ rooms: config.rooms.map((id) => ({ id, count: counts[id] })) });
+  const info = roomInfo();
+  res.set('Cache-Control', 'no-store').json({ rooms: config.rooms.map((id) => ({ id, count: counts[id], info: info[id] || null })) });
 });
 
 app.get('/api/rooms/:room/images', roomParam, (req, res) => {
@@ -1162,4 +1198,6 @@ app.listen(config.port, () => {
   console.log(`INALCO image board: http://localhost:${config.port}`);
   console.log(`  rooms: ${config.rooms.join(', ')} / TTL: ${config.ttlHours}h / data: ${config.dataDir}`);
   console.log(`  author login: ${githubLogin ? `GitHub ${githubLogin} flow (@${config.adminGithubUser})` : config.adminPassword ? 'password' : 'disabled'} / realtime: ${config.realtime}`);
+  const ri = Object.keys(roomInfo()).length;
+  console.log(`  room names and members: ${ri ? `${path.basename(ROOM_INFO_FILE)} (${ri} rooms)` : 'none'}`);
 });
