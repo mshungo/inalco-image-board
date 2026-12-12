@@ -947,8 +947,10 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; background: var(--ma
 .nav:hover { background: rgba(12, 20, 23, .7); }
 .nav.prev { right: calc(100% + 10px); }
 .nav.next { left: calc(100% + 12px + var(--side-w, 50px) + 8px); }
-.v-work.tight .nav.prev { right: auto; left: 6px; }
-.v-work.tight .nav.next { left: auto; right: 6px; }
+/* ボタンが額縁の下に横一列のとき: 矢印はその列の両はし（写真には重ねない） */
+.v-work.row .nav { top: calc(100% + 10px + var(--row-h, 60px) / 2); }
+.v-work.row .nav.prev { right: auto; left: calc(50% - var(--row-w, 100%) / 2); }
+.v-work.row .nav.next { left: auto; right: calc(50% - var(--row-w, 100%) / 2); }
 @media (hover: none) and (pointer: coarse) {
   .nav { display: none; } /* スマホはスワイプで移動 */
 }
@@ -1082,7 +1084,23 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; background: var(--ma
   gap: 10px 8px;
 }
 /* 額縁の右があいていないとき: 写真の右下に重ねる（列は左へ増える） */
-.v-work.over .v-side { left: auto; right: 8px; bottom: 8px; flex-wrap: wrap-reverse; }
+/* 額縁の右に場所がないとき: 額縁の下に横一列（写真には重ねない。右から ❤️・🎉・絵文字） */
+.v-work.row .v-side {
+  left: 50%;
+  right: auto;
+  top: calc(100% + 10px);
+  bottom: auto;
+  width: var(--row-w, 100%);
+  transform: translateX(-50%);
+  flex-direction: row-reverse;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: flex-start;
+  gap: 6px 8px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .v-work.row .v-side { padding: 0 46px; } /* 両はしは矢印の場所 */
+}
 .v-side .reacts { display: contents; }
 .v-side .like, .v-side .cheer, .v-side .react, .v-side .react-add {
   flex: none;
@@ -1120,8 +1138,8 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; background: var(--ma
 .v-side .like.own { opacity: .6; }
 .v-side .react[aria-pressed="true"] .react-e { box-shadow: 0 0 0 2px #d6b37a, 0 4px 12px rgba(0, 0, 0, .35); }
 .v-side .react-n, .v-side .like-n, .v-side .cheer-n { min-width: 1ch; }
-.v-work.over .v-side .like-icon { width: 22px; height: 22px; padding: 11px; }
-.v-work.over .v-side .cheer-e { width: 44px; height: 44px; font-size: 22px; }
-.v-work.over .v-side .react-add-icon { width: 20px; height: 20px; padding: 10px; }
-.v-work.over .v-side .react-e { width: 36px; height: 36px; font-size: 18px; }
-.v-work.over .v-side .like, .v-work.over .v-side .cheer, .v-work.over .v-side .react, .v-work.over .v-side .react-add { min-width: 44px; }
+.v-work.row .v-side .like-icon { width: 22px; height: 22px; padding: 11px; }
+.v-work.row .v-side .cheer-e { width: 44px; height: 44px; font-size: 22px; }
+.v-work.row .v-side .react-add-icon { width: 20px; height: 20px; padding: 10px; }
+.v-work.row .v-side .react-e { width: 36px; height: 36px; font-size: 18px; }
+.v-work.row .v-side .like, .v-work.row .v-side .cheer, .v-work.row .v-side .react, .v-work.row .v-side .react-add { min-width: 44px; }
