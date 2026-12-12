@@ -1256,3 +1256,10 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; background: var(--ma
 .v-work.row .v-side .react-add-icon { width: 20px; height: 20px; padding: 10px; }
 .v-work.row .v-side .react-e { width: 36px; height: 36px; font-size: 18px; }
 .v-work.row .v-side .like, .v-work.row .v-side .cheer, .v-work.row .v-side .react, .v-work.row .v-side .react-add { min-width: 44px; }
+
+/* 入るときの合言葉 */
+.entry-dlg::backdrop { background: rgba(20, 17, 14, .82); }
+.entry-dlg h2 { font-size: 20px; }
+.entry-dlg .entry-left { margin: 4px 0 0 !important; padding: 10px 12px; border-left: 3px solid #e0b100; background: #fff3c4; color: #3a2f00 !important; font-weight: 600; font-size: 15px !important; }
+.entry-dlg .entry-help { margin: 4px 0 0 !important; color: var(--text) !important; line-height: 1.6; }
+.entry-dlg #eWord { font-size: 18px; letter-spacing: .04em; }

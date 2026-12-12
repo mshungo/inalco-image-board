@@ -84,6 +84,21 @@ const I18N = {
   cheer: ['たくさん押してもり上げる', 'Tapez pour applaudir'],
   reactFail: ['絵文字を送れませんでした', 'Impossible d’envoyer la réaction'],
   confirmCount: (n) => [`${n}枚をアップロード`, `Envoyer ${n} image${n > 1 ? 's' : ''}`],
+  // 入るときの合言葉（アクティヴィティのあと）
+  entryTitle: ['アクティヴィティは終了しました', 'L’activité est terminée'],
+  entryLeft: (h) => h <= 1
+    ? ['写真は、あと1時間ほどで自動で消えます', 'Les photos seront supprimées automatiquement dans moins d’une heure environ']
+    : [`写真は、あと約${h}時間で自動で消えます`, `Les photos seront supprimées automatiquement dans environ ${h} heures`],
+  entrySoon: ['写真は、しばらくすると自動で消えます', 'Les photos seront bientôt supprimées automatiquement'],
+  entryHelp: [
+    '入るにはパスワードを入れてください。INALCOの担当の先生の名前か、奈良女子大学の先生の名字です（ローマ字で）',
+    'Pour entrer, saisissez le mot de passe : le nom de l’enseignant·e responsable à l’INALCO, ou le nom de famille de l’enseignant·e de l’Université féminine de Nara (en lettres latines)',
+  ],
+  entryWord: ['パスワード', 'Mot de passe'],
+  entryGo: ['入る', 'Entrer'],
+  entryBad: ['ちがいます。もう一度入れてください', 'Ce n’est pas le bon mot de passe. Réessayez.'],
+  entryLocked: (m) => [`まちがいが多いので、${m}分ほど待ってください`, `Trop d’essais. Réessayez dans ${m} min environ.`],
+  entryNet: ['つながりません。少し待ってから、もう一度押してください', 'Connexion impossible. Réessayez dans un instant.'],
   // 名前: はじめに聞く（下の名前をアルファベットで。呼びやすいように）
   nameTitle: ['名前を教えてください', 'Comment vous appelez-vous ?'],
   nameHelp: ['下の名前をアルファベットで（例: Hanako, Léa）', 'Votre prénom en lettres latines (ex. : Hanako, Léa)'],
@@ -269,6 +284,7 @@ async function api(url, opts = {}) {
   try {
     data = await res.json();
   } catch {}
+  if (res.status === 401 && data?.error === 'entry' && !url.startsWith('/api/entry')) askEntry().then(() => location.reload());
   return { ok: res.ok, status: res.status, data };
 }
 
@@ -2180,6 +2196,41 @@ function listen() {
   });
 }
 
+// ------------------------------------------------------------ 入るときの合言葉（閉じられない。通ったら先へ進む）
+const entryDlg = $('#entryDlg');
+let entryWait = null;
+function askEntry() {
+  if (entryWait) return entryWait;
+  entryWait = new Promise((resolve) => {
+    const at = state.config?.entry?.deleteAt;
+    const h = at ? Math.max(1, Math.round((at - Date.now()) / 3600_000)) : 0;
+    for (const n of entryDlg.querySelectorAll('[data-i18n]')) bi(n, n.dataset.i18n); // まだ applyTexts() の前なので
+    bi($('#entryLeft'), at ? 'entryLeft' : 'entrySoon', h);
+    $('#entryErr').textContent = '';
+    $('#eWord').value = '';
+    entryDlg.addEventListener('cancel', (e) => e.preventDefault());
+    $('#entryForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const word = $('#eWord').value.trim();
+      if (!word) return $('#eWord').focus();
+      const btn = $('#entryGo');
+      btn.disabled = true;
+      const r = await api('/api/entry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ word }) });
+      btn.disabled = false;
+      if (r.ok) {
+        entryDlg.close();
+        resolve();
+        return;
+      }
+      $('#entryErr').textContent = pair(r.status === 429 ? 'entryLocked' : r.status === 401 ? 'entryBad' : 'entryNet', r.data?.minutes || 15).join(' / ');
+      $('#eWord').select();
+    });
+    entryDlg.showModal();
+    $('#eWord').focus();
+  });
+  return entryWait;
+}
+
 // ------------------------------------------------------------ 名前（はじめに聞く。下の名前をアルファベットで）
 const nameDlg = $('#nameDlg');
 function renderMe() {
@@ -2333,6 +2384,7 @@ async function main() {
   startClock();
   // サーバーにつながるまで数秒おきに再試行
   while (!(state.config = (await api('/api/config')).data)) await sleep(3000);
+  if (state.config.entry && !state.config.entry.ok) await askEntry();
   await loadMe();
   $('#pwField').hidden = !state.config.uploadPasswordRequired;
   renderMe();
