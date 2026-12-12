@@ -377,10 +377,36 @@ $('#logoutBtn').addEventListener('click', async () => {
 
 // ------------------------------------------------------------ 入口（ルーム選択）
 let lobbyCounts = {};
-async function loadLobby() {
+let roomInfos = {}; // ルームの名前と、そこにいる人（サーバーの rooms.local.json から）
+async function loadRoomInfo() {
   const r = await api('/api/rooms');
-  if (r.ok) lobbyCounts = Object.fromEntries(r.data.rooms.map((x) => [x.id, x.count]));
+  if (!r.ok) return false;
+  lobbyCounts = Object.fromEntries(r.data.rooms.map((x) => [x.id, x.count]));
+  roomInfos = Object.fromEntries(r.data.rooms.filter((x) => x.info).map((x) => [x.id, x.info]));
+  return true;
+}
+async function loadLobby() {
+  await loadRoomInfo();
   renderLobby();
+}
+
+// 日本語とフランス語を並べる（同じなら 1 つだけ。例: INALCO）
+function biText(node, ja, fr) {
+  node.classList.add('bi');
+  if (!ja || !fr || ja === fr) node.replaceChildren(el('span', 'one', ja || fr));
+  else node.replaceChildren(el('span', 'ja', ja), el('span', 'fr', fr));
+  return node;
+}
+// ルームにいる人: 「INALCO  Léa · Hugo」「奈良女 グループB / Narajo groupe B  山田 · 佐藤」（名前は例）
+function roomMembers(info, cls) {
+  const ul = el('ul', cls);
+  for (const g of info.groups) {
+    const li = el('li');
+    if (g.ja || g.fr) li.append(biText(el('span', 'rm-label'), g.ja, g.fr));
+    li.append(el('span', 'rm-names', g.names.join(' · ')));
+    ul.append(li);
+  }
+  return ul;
 }
 
 function renderLobby() {
@@ -388,10 +414,27 @@ function renderLobby() {
     ...state.config.rooms.map((id, i) => {
       const a = el('a', `room-card c${i % 6}`);
       a.href = `${BASE}/r/${encodeURIComponent(id)}`;
-      a.append(el('span', 'room-num', id), bi(el('span', 'room-name bi-block'), 'room', id), bi(el('span', 'room-count'), 'count', lobbyCounts[id] ?? 0));
+      a.append(el('span', 'room-num', id), bi(el('span', 'room-name bi-block'), 'room', id));
+      const info = roomInfos[id];
+      if (info?.ja || info?.fr) a.append(biText(el('span', 'room-place'), info.ja, info.fr));
+      if (info?.groups.length) a.append(roomMembers(info, 'room-members'));
+      a.append(bi(el('span', 'room-count'), 'count', lobbyCounts[id] ?? 0));
       return a;
     }),
   );
+}
+
+// ルームのページの見出しの下: 場所と、そこにいる人（まちがったルームに入っていないか確かめられるように）
+async function renderRoomInfo() {
+  await loadRoomInfo();
+  const info = roomInfos[state.room];
+  const box = $('#roomInfo');
+  box.hidden = !info;
+  if (!info) return;
+  const kids = [];
+  if (info.ja || info.fr) kids.push(biText(el('p', 'ri-place'), info.ja, info.fr));
+  if (info.groups.length) kids.push(roomMembers(info, 'ri-members'));
+  box.replaceChildren(...kids);
 }
 
 // ------------------------------------------------------------ ボード
@@ -2042,6 +2085,8 @@ async function main() {
   $('#board').hidden = false;
   applyTexts();
   setupUpload();
+  renderRoomInfo();
+  setInterval(renderRoomInfo, 60_000);
   await loadImages();
   listen();
   setInterval(tick, 20_000);
