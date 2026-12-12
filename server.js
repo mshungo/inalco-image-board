@@ -646,8 +646,11 @@ function roomInfo() {
       ja: s(g?.ja),
       fr: s(g?.fr),
       names: (Array.isArray(g?.names) ? g.names : []).slice(0, 20).map(s).filter(Boolean),
+      // 名前の代わりに「どんな人か」を書くこともできる（例: ル・ボン・マルシェを発表した人）
+      whoJa: oneLine(g?.whoJa, 120),
+      whoFr: oneLine(g?.whoFr, 120),
     }));
-    data[id] = { ja: s(r.ja), fr: s(r.fr), groups: groups.filter((g) => g.names.length) };
+    data[id] = { ja: s(r.ja), fr: s(r.fr), groups: groups.filter((g) => g.names.length || g.whoJa || g.whoFr) };
   }
   roomInfoCache = { mtime: st.mtimeMs, data };
   return data;

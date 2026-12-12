@@ -6,25 +6,30 @@
       {
         "ja": "INALCO",
         "fr": "INALCO",
-        "names": [
-          "Léa",
-          "Hugo"
-        ]
+        "whoJa": "ル・ボン・マルシェを発表した人",
+        "whoFr": "Celles et ceux qui ont présenté Le Bon Marché"
       },
       {
-        "ja": "奈良女 グループB",
-        "fr": "Narajo groupe B",
-        "names": [
-          "山田",
-          "佐藤"
-        ]
+        "ja": "奈良女",
+        "fr": "Narajo",
+        "whoJa": "グループB",
+        "whoFr": "Groupe B"
       }
     ]
   },
   "2": {
     "ja": "ギメ美術館",
     "fr": "Musée Guimet",
-    "groups": []
+    "groups": [
+      {
+        "ja": "INALCO",
+        "fr": "INALCO",
+        "names": [
+          "Léa",
+          "Hugo"
+        ]
+      }
+    ]
   },
   "3": {
     "ja": "航空宇宙博物館",
