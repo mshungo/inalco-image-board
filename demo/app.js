@@ -123,6 +123,10 @@ const I18N = {
   // 作品ラベルの見出し。フランス語のことば（Titre・Légende）を覚えられるように、日本語と並べて出す
   titleL: ['タイトル', 'Titre'],
   legendL: ['解説', 'Légende'],
+  authorL: ['作者', 'Auteur·rice'],
+  roomL: ['ルーム', 'Salle'],
+  ideaByL: ['出した人', 'Proposé par'],
+  movedRoom: (r) => [`ルーム ${r} にうつしました`, `Photo déplacée dans la salle ${r}`],
   // 解説（写真の説明）。アップロードした人が書く
   captionPh: ['書かなくてもいい', 'facultatif'],
   yesUpload: ['アップロード', 'Envoyer'],
@@ -1153,6 +1157,25 @@ function captionField(i) {
   return box;
 }
 
+// オーサーだけ：作者の名前とルームも直せる
+function adminFields() {
+  const name = el('input');
+  name.type = 'text';
+  name.maxLength = 40;
+  name.autocomplete = 'off';
+  name.value = info.author;
+  name.addEventListener('input', () => (info.author = name.value));
+  const room = el('select');
+  for (const r of state.config.rooms) {
+    const o = el('option', null, pair('room', r).join(' / '));
+    o.value = r;
+    room.append(o);
+  }
+  room.value = info.room;
+  room.addEventListener('change', () => (info.room = room.value));
+  return [bi(el('span', 'pv-label'), 'authorL'), name, bi(el('span', 'pv-label'), 'roomL'), room];
+}
+
 function renderPreviews() {
   for (const u of info.urls) URL.revokeObjectURL(u);
   info.urls = [];
@@ -1167,7 +1190,9 @@ function renderPreviews() {
       img.alt = '';
       pv.append(img);
     } else pv.append(el('div', 'ph', (m?.ext || '?').toUpperCase()));
-    li.append(pv, captionField(0));
+    const fields = captionField(0);
+    if (state.me.admin) fields.prepend(...adminFields());
+    li.append(pv, fields);
     ul.replaceChildren(li);
     return;
   }
@@ -1225,7 +1250,7 @@ function openUploadDialog(files) {
 function openEditDialog(m) {
   if (infoDlg.open) return;
   const first = (m.ideas || []).find((x) => x.initial);
-  info = { mode: 'edit', files: [], captions: [m.caption || ''], titles: [{ ja: first?.ja || '', fr: first?.fr || '' }], urls: [], id: m.id };
+  info = { mode: 'edit', files: [], captions: [m.caption || ''], titles: [{ ja: first?.ja || '', fr: first?.fr || '' }], urls: [], id: m.id, author: m.author || '', room: m.room };
   bi($('#infoTitle'), 'edit');
   bi($('#infoOk'), 'save');
   renderPreviews();
@@ -1266,11 +1291,19 @@ $('#infoForm').addEventListener('submit', async (e) => {
     const headers = { 'Content-Type': 'application/json' };
     if (state.keys[id]) headers['X-Delete-Key'] = state.keys[id].key;
     $('#infoOk').disabled = true;
-    const r = await api(`/api/images/${id}`, { method: 'PATCH', headers, body: JSON.stringify({ caption: captions[0], ...titles[0] }) });
+    const body = { caption: captions[0], ...titles[0] };
+    if (state.me.admin) Object.assign(body, { author: (info.author || '').trim(), room: info.room });
+    const r = await api(`/api/images/${id}`, { method: 'PATCH', headers, body: JSON.stringify(body) });
     $('#infoOk').disabled = false;
     if (!r.ok) return toast(r.status === 403 ? errText('forbidden') : t('saveFail'));
-    applyServerImage(r.data.image);
     infoDlg.close();
+    if (r.data.image.room !== state.room) {
+      // ほかのルームにうつした：このルームからは消える
+      closeViewer();
+      await loadImages();
+      return toast(pair('movedRoom', r.data.image.room).join(' / '));
+    }
+    applyServerImage(r.data.image);
     toast(t('saved'));
   }
 });
@@ -1698,6 +1731,17 @@ function ideaEditor(m, x) {
   };
   const ja = input('ja');
   const fr = input('fr');
+  let by = null;
+  if (state.me.admin) {
+    by = el('input', 'idea-by-input');
+    by.type = 'text';
+    by.maxLength = 40;
+    by.autocomplete = 'off';
+    by.placeholder = pair('ideaByL').join(' / ');
+    by.title = by.placeholder;
+    by.value = ideaEdit.by ?? x.by ?? '';
+    by.addEventListener('input', () => (ideaEdit.by = by.value));
+  }
   const row = el('div', 'idea-edit-actions');
   const cancel = bi(el('button', 'btn small'), 'cancel');
   cancel.type = 'button';
@@ -1705,14 +1749,16 @@ function ideaEditor(m, x) {
   const save = bi(el('button', 'btn small primary'), 'save');
   save.type = 'submit';
   row.append(cancel, save);
-  f.append(ja, fr, row);
+  f.append(ja, fr);
+  if (by) f.append(by);
+  f.append(row);
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
     const a = ja.value.trim();
     const b = fr.value.trim();
     if (!a && !b) return toast(errText('empty')); // アイデアは日本語・フランス語のどちらか一方だけでもいい
     save.disabled = true;
-    const r = await api(`/api/images/${m.id}/ideas/${x.id}`, { method: 'PATCH', headers: ideaHeaders(m.id), body: JSON.stringify({ ja: a, fr: b }) });
+    const r = await api(`/api/images/${m.id}/ideas/${x.id}`, { method: 'PATCH', headers: ideaHeaders(m.id), body: JSON.stringify(by ? { ja: a, fr: b, by: by.value.trim() } : { ja: a, fr: b }) });
     save.disabled = false;
     if (!r.ok) return ideaError(r);
     ideaEdit = null;
