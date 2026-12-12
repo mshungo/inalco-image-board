@@ -472,7 +472,10 @@ function plaqueTitle(m, node) {
   return node;
 }
 
-// 美術館の壁に掛かった額縁と、その下の作品プレート
+// 作品番号（ルームに出た順）
+const workNo = (m) => `No. ${1 + state.images.filter((x) => x.createdAt < m.createdAt || (x.createdAt === m.createdAt && x.id < m.id)).length}`;
+
+// 美術館の壁に掛かった金の額縁と、その真下の作品ラベル（番号・作者・タイトル・時間・キャプション）
 function card(m) {
   const li = el('li', 'card artwork');
   li.dataset.id = m.id;
@@ -499,15 +502,13 @@ function card(m) {
   li.append(slot);
 
   const plaque = el('div', 'plaque');
-  plaque.append(paintWhen(el('p', 'p-when'), m), plaqueTitle(m, el('p', 'p-title')));
+  plaque.append(el('p', 'p-no', workNo(m)), el('p', 'p-who', authorLabel(m.author)), plaqueTitle(m, el('p', 'p-title')), paintWhen(el('p', 'p-when'), m));
   if (m.caption) plaque.append(el('p', 'p-caption', m.caption));
-  const by = el('p', 'p-by');
-  by.append(el('span', 'who', authorLabel(m.author)));
-  plaque.append(by);
+  li.append(plaque);
+  // イイネなどはラベルの外（壁の上）に
   const actions = el('div', 'p-actions');
   actions.append(likeButton(m), cheerButton(m), reactionBar(m));
-  plaque.append(actions);
-  li.append(plaque);
+  li.append(actions);
 
   if (canEdit(m)) {
     const del = el('button', 'card-del', '✕');
@@ -1479,17 +1480,97 @@ function showViewer(id) {
   $('#vNext').hidden = i < 0 || i >= list.length - 1;
   if (changed) {
     $('.v-panel').scrollTop = 0;
+    $('.v-body').scrollTop = 0;
+    $('#vStage').scrollTop = 0;
+    $('#vCartel').scrollTop = 0;
     $('#tJa').value = '';
     $('#tFr').value = '';
     ideaEdit = null;
   }
   renderPanel(m);
+  fitWork();
 }
+
+// ------------------------------------------------------------ 額縁の大きさ
+// 壁（ステージ）の中に、額縁と、その真下の作品ラベルが収まるように、写真の大きさを決める。
+// 広い画面では額縁の右にイイネなどのボタンと「前へ・次へ」の場所をとり、せまい画面では写真の上に重ねる
+const STACKED = matchMedia('(max-width: 820px) and (orientation: portrait), (max-width: 560px)'); // 上に壁、下にアイデア（全体をスクロール）
+const SHORT = matchMedia('(orientation: landscape) and (max-height: 560px)'); // 横向きのスマホ（壁をスクロール）
+const HOVER = matchMedia('(hover: hover) and (pointer: fine)'); // 「前へ・次へ」の矢印が出る
+function fitWork() {
+  if (viewer.hidden) return;
+  const m = byId(state.viewerId);
+  if (!m) return;
+  const stage = $('#vStage');
+  const hang = $('#vHang');
+  const work = $('#vWork');
+  const img = $('#vImg');
+  const side = $('.v-side');
+  const px = (node, ...keys) => {
+    const cs = getComputedStyle(node);
+    return keys.reduce((a, k) => a + (parseFloat(cs[k]) || 0), 0);
+  };
+  const roomy = stage.clientWidth >= 760; // 額縁の左右に、ボタンと矢印の場所をとる
+  stage.classList.toggle('roomy', roomy);
+  work.classList.toggle('tight', !roomy);
+  const stageW = stage.clientWidth - px(stage, 'paddingLeft', 'paddingRight');
+  const stageH = stage.clientHeight - px(stage, 'paddingTop', 'paddingBottom');
+  // ボタンの列が 2 列以上になったら、その分だけ右の場所を広げて、もう一度だけ計算する
+  let extra = 0;
+  for (let pass = 0; pass < 2; pass++) {
+    hang.style.paddingRight = roomy && extra ? `${104 + extra}px` : '';
+    const availW = Math.max(120, stageW - px(hang, 'paddingLeft', 'paddingRight'));
+    let availH;
+    if (STACKED.matches) availH = $('.v-body').clientHeight * 0.52;
+    else if (SHORT.matches) availH = stageH - 40; // ラベルの頭が少し見えるように
+    else availH = stageH - $('#vCartel').offsetHeight - px(hang, 'rowGap');
+    availH = Math.max(140, availH);
+    let w;
+    let h;
+    if (m.hasPreview) {
+      const fx = px(img, 'borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight');
+      const fy = px(img, 'borderTopWidth', 'borderBottomWidth', 'paddingTop', 'paddingBottom');
+      const nw = m.width || img.naturalWidth || 4;
+      const nh = m.height || img.naturalHeight || 3;
+      const k = Math.min((availW - fx) / nw, (availH - fy) / nh, 1); // 元の大きさより大きくしない
+      w = Math.round(nw * k + fx);
+      h = Math.round(nh * k + fy);
+    } else {
+      w = h = Math.round(Math.min(availW, availH, 320));
+    }
+    work.style.width = `${w}px`;
+    work.style.height = `${h}px`;
+    // ラベルの幅は額縁に合わせる（せますぎず、広すぎず）。スマホのたて向きは画面いっぱい
+    $('#vCartel').style.width = STACKED.matches ? '' : `${Math.round(Math.min(Math.max(w, 340), 540, availW))}px`;
+    // せまい画面でも、額縁の右があいていれば、ボタンは額縁の外に。あいていなければ写真の右下に重ねる
+    const over = !roomy && (stageW - w) / 2 < 66;
+    work.classList.toggle('over', over);
+    // ボタンの列の高さ: 外にあるときは壁の上の端まで。写真に重ねるときは写真の中（矢印が出るときは、その下）
+    const top = work.getBoundingClientRect().top - stage.getBoundingClientRect().top;
+    const max = !over ? top + h - 10 : HOVER.matches ? h / 2 - 46 : h - 16;
+    side.style.maxHeight = `${Math.max(132, Math.round(max))}px`;
+    // ボタンの列の幅（2 列以上になることがある）。「次へ」の矢印は、その外に置く
+    const box = side.getBoundingClientRect();
+    let sideW = 50;
+    for (const c of side.querySelectorAll('button')) sideW = Math.max(sideW, Math.round(c.getBoundingClientRect().right - box.left));
+    work.style.setProperty('--side-w', `${sideW}px`);
+    if (!roomy || extra || sideW <= 54) break;
+    extra = sideW - 50;
+  }
+}
+if ('ResizeObserver' in window) {
+  const ro = new ResizeObserver(() => fitWork());
+  ro.observe($('#vStage'));
+  ro.observe($('#vCartel'));
+}
+// 絵文字が増えるとボタンの列が長くなるので、そのたびに合わせ直す
+new MutationObserver(() => fitWork()).observe($('#vReacts'), { childList: true, subtree: true });
+window.addEventListener('resize', fitWork);
+$('#vImg').addEventListener('load', fitWork);
 
 function renderPanel(m) {
   $('#vName').textContent = titleText(m) || t('untitled');
-  const order = [...state.images].sort((a, b) => a.createdAt - b.createdAt);
-  $('#vNo').textContent = `No. ${order.findIndex((x) => x.id === m.id) + 1}`;
+  $('#vNo').textContent = workNo(m);
   // 作品プレート
   $('#vPlaque').replaceChildren(plaqueTitle(m, el('p', 'p-title')));
   $('#vAuthor').textContent = authorLabel(m.author);
@@ -1499,7 +1580,6 @@ function renderPanel(m) {
   renderIdeas(m);
   // 仮タイトル・キャプションは、投稿した人（とオーサー）だけ
   $('#vEdit').hidden = !canEdit(m);
-  $('.v-head').hidden = !canEdit(m);
 }
 
 $('#vEdit').addEventListener('click', () => {
@@ -1706,9 +1786,7 @@ function step(d) {
 $('#vClose').addEventListener('click', () => closeViewer());
 $('#vPrev').addEventListener('click', () => step(-1));
 $('#vNext').addEventListener('click', () => step(1));
-$('#vStage').addEventListener('click', (e) => {
-  if (e.target.id === 'vStage') closeViewer();
-});
+// 壁の余白を押しても閉じない（閉じるのは ✕・Esc・ブラウザの「戻る」だけ）
 $('#vCopy').addEventListener('click', async () => {
   const url = `${location.origin}${roomPath()}/i/${state.viewerId}`;
   try {
@@ -1750,17 +1828,22 @@ document.addEventListener('keydown', (e) => {
 
 // スマホ：画像の上で左右スワイプ → 前後の画像、ダブルタップ → イイネ
 let touchX = null;
+let touchY = 0;
 let lastTap = { t: 0, x: 0, y: 0 };
 const stage = $('#vStage');
 stage.addEventListener('touchstart', (e) => {
   touchX = e.touches.length === 1 ? e.touches[0].clientX : null;
+  touchY = e.touches.length === 1 ? e.touches[0].clientY : 0;
 }, { passive: true });
 stage.addEventListener('touchend', (e) => {
   if (touchX == null) return;
   const touch = e.changedTouches[0];
   const dx = touch.clientX - touchX;
+  const dy = touch.clientY - touchY;
   touchX = null;
-  if (Math.abs(dx) > 60) return step(dx < 0 ? 1 : -1);
+  // 横のスワイプだけ（たてにスクロールしたときは切り替えない）
+  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) return step(dx < 0 ? 1 : -1);
+  if (Math.abs(dx) > 12 || Math.abs(dy) > 12) return;
   if (e.target.id !== 'vImg') return;
   const now = Date.now();
   if (now - lastTap.t < 320 && Math.hypot(touch.clientX - lastTap.x, touch.clientY - lastTap.y) < 40) {
