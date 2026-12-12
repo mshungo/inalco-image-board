@@ -771,7 +771,11 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; background: var(--ma
 .v-hang { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
 .v-stage.roomy .v-hang { padding: 0 64px 0 0; } /* 右にイイネなどのボタンの場所 */
 /* 額縁（大きさは app.js の fitWork が決める） */
-.v-work { position: relative; flex: none; }
+.v-work { position: relative; flex: none; -webkit-user-select: none; user-select: none; }
+.v-work img { -webkit-user-drag: none; }
+/* 横の動きはスワイプ（JS）に、たてのスクロールとピンチはブラウザに */
+.v-stage { touch-action: pan-y pinch-zoom; }
+.v-hang { will-change: transform; }
 .v-work > .framed {
   --fw: clamp(12px, 2.5vmin, 26px);
   width: 100%;
