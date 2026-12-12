@@ -406,7 +406,8 @@ function roomMembers(info, cls) {
   for (const g of info.groups) {
     const li = el('li');
     if (g.ja || g.fr) li.append(biText(el('span', 'rm-label'), g.ja, g.fr));
-    li.append(el('span', 'rm-names', g.names.join(' · ')));
+    if (g.names.length) li.append(el('span', 'rm-names', g.names.join(' · ')));
+    else li.append(biText(el('span', 'rm-names rm-who'), g.whoJa, g.whoFr));
     ul.append(li);
   }
   return ul;
