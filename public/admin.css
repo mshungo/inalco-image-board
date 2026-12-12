@@ -125,3 +125,22 @@ button { font: inherit; color: inherit; }
 .a-on-where { color: var(--muted); font-size: 12px; }
 .a-on.gone { opacity: .45; }
 .a-on.gone .a-on-dot { background: #aaa; }
+
+/* ---------- メッセージを送る */
+.a-notice { margin-bottom: 16px; padding: 12px 14px; background: #fffaf0; border: 2px solid #e0b100; border-radius: 10px; }
+.a-notice h2 { margin: 0 0 8px; font-size: 15px; }
+.a-notice-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.a-notice-to { grid-column: 1 / -1; font-size: 13.5px; font-weight: 700; }
+.a-notice-to select { margin-left: 6px; padding: 4px 8px; font-size: 14px; }
+.a-notice-form textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 15px; resize: vertical; }
+.a-notice-send { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.a-notice-send .a-btn { border: 0; cursor: pointer; font-size: 15px; }
+.a-notice-send .a-btn:disabled { opacity: .5; }
+.a-notice-hint { color: var(--muted); font-size: 12.5px; }
+.a-notice-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.a-notice-item { padding: 8px 10px; background: #fff3c4; border-radius: 8px; }
+.a-notice-head { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.a-notice-at { color: var(--muted); }
+.a-notice-del { margin-left: auto; padding: 2px 10px; border: 1px solid #b33; border-radius: 6px; background: #fff; color: #b33; cursor: pointer; font-size: 12.5px; }
+.a-notice-text { margin: 4px 0 0; font-weight: 700; white-space: pre-wrap; }
+@media (max-width: 700px) { .a-notice-form { grid-template-columns: 1fr; } }

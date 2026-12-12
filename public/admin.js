@@ -224,6 +224,55 @@ function renderFeed() {
 }
 
 // ------------------------------------------------------------ 取りに行く
+// ------------------------------------------------------------ メッセージを送る
+let noticeList = [];
+let noticeSigA = '';
+const noticeToName = (t) => (t === 'all' ? '全部のルーム' : `ルーム ${t}`);
+function setAdminNotices(list) {
+  if (!Array.isArray(list)) return;
+  // 送り先の選択肢（はじめの 1 回）
+  const sel = $('#aNoticeTo');
+  if (sel.options.length === 1) for (const r of rooms) sel.append(Object.assign(el('option', null, `ルーム ${r.id}`), { value: r.id }));
+  noticeList = list;
+  const sig = JSON.stringify(list);
+  if (sig === noticeSigA) return;
+  noticeSigA = sig;
+  const ul = $('#aNoticeList');
+  if (!list.length) return ul.replaceChildren(el('li', 'a-none', 'いま出ているメッセージはありません'));
+  ul.replaceChildren(
+    ...[...list].sort((x, y) => y.at - x.at).map((n) => {
+      const li = el('li', 'a-notice-item');
+      const head = el('div', 'a-notice-head');
+      head.append(el('b', null, noticeToName(n.target)), el('span', 'a-notice-at', `${hm(n.at)} に送信`));
+      const del = el('button', 'a-notice-del', '消す');
+      del.type = 'button';
+      del.addEventListener('click', () => sendNotice(n.target, '', ''));
+      head.append(del);
+      li.append(head);
+      if (n.ja) li.append(el('p', 'a-notice-text', n.ja));
+      if (n.fr) li.append(el('p', 'a-notice-text', n.fr));
+      return li;
+    }),
+  );
+}
+async function sendNotice(target, ja, fr) {
+  const r = await fetch('/api/admin/notice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target, ja, fr }) });
+  if (!r.ok) return alert('送れませんでした（' + r.status + '）');
+  setAdminNotices((await r.json()).notices);
+}
+$('#aNoticeForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const ja = $('#aNoticeJa').value.trim();
+  const fr = $('#aNoticeFr').value.trim();
+  if (!ja && !fr) return $('#aNoticeJa').focus();
+  const btn = e.submitter || $('#aNoticeForm button');
+  btn.disabled = true;
+  await sendNotice($('#aNoticeTo').value, ja, fr);
+  btn.disabled = false;
+  $('#aNoticeJa').value = '';
+  $('#aNoticeFr').value = '';
+});
+
 async function load() {
   let r;
   try {
@@ -259,6 +308,7 @@ async function load() {
   }
   rooms = d.rooms;
   onlineNow = d.online || [];
+  setAdminNotices(d.notices);
   for (const f of feed.values()) f.fresh = false;
   for (const a of d.activity) feed.set(a.key, { ...a, fresh: !firstLoad });
   if (feed.size > 800) {

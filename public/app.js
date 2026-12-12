@@ -123,6 +123,8 @@ const I18N = {
   // 作品ラベルの見出し。フランス語のことば（Titre・Légende）を覚えられるように、日本語と並べて出す
   titleL: ['タイトル', 'Titre'],
   legendL: ['解説', 'Légende'],
+  noticeAll: ['みんなへ', 'À tout le monde'],
+  noticeHide: ['このメッセージを閉じる', 'Masquer ce message'],
   authorL: ['作者', 'Auteur·rice'],
   roomL: ['ルーム', 'Salle'],
   ideaByL: ['出した人', 'Proposé par'],
@@ -470,6 +472,7 @@ async function fetchImages() {
   const r = await api(`/api/rooms/${encodeURIComponent(state.room)}/images`, { headers: { 'X-Voter': state.voter } });
   if (!r.ok) return;
   state.offset = r.data.now - Date.now();
+  setNotices(r.data.notices);
   const fresh = r.data.images;
 
   // 画像の顔ぶれが同じなら、変わったカードだけ書き換える（画面がちらつかない）
@@ -2217,9 +2220,65 @@ $('#nameForm').addEventListener('submit', (e) => {
 });
 
 // 「ここにいます」を送る（管理画面の「いまつないでいる人」に出る）。ルームでは写真の読み込みが同じ役目をする
-function hello() {
+async function hello() {
   const q = state.room ? `?room=${encodeURIComponent(state.room)}` : '';
-  api(`/api/hello${q}`, { method: 'POST', headers: { 'X-Voter': state.voter } });
+  const r = await api(`/api/hello${q}`, { method: 'POST', headers: { 'X-Voter': state.voter } });
+  if (r.ok) setNotices(r.data.notices);
+}
+
+// ------------------------------------------------------------ オーサーからのメッセージ（時計のすぐ下に出す）
+const NOTICE_HIDDEN_KEY = 'inalco.noticeHidden';
+let notices = [];
+let noticeSig = '';
+const seenNotices = new Set();
+let noticesLoaded = false;
+const hiddenNotices = new Set((() => {
+  try {
+    return JSON.parse(localStorage.getItem(NOTICE_HIDDEN_KEY) || '[]');
+  } catch {
+    return [];
+  }
+})());
+function setNotices(list) {
+  if (!Array.isArray(list)) return;
+  notices = list;
+  renderNotices();
+}
+function renderNotices() {
+  const vis = notices.filter((n) => !hiddenNotices.has(n.id));
+  const sig = JSON.stringify(vis);
+  if (sig === noticeSig) return;
+  noticeSig = sig;
+  const two = (n) => String(n).padStart(2, '0');
+  for (const box of document.querySelectorAll('[data-notices]')) {
+    box.hidden = !vis.length;
+    box.replaceChildren(
+      ...vis.map((n) => {
+        const d = el('div', 'notice');
+        if (noticesLoaded && !seenNotices.has(n.id)) d.classList.add('new'); // 新しく届いたものは少し光らせる
+        d.append(el('span', 'n-icon', '📣'));
+        const body = el('div', 'n-body');
+        const at = new Date(n.at);
+        const to = n.room ? pair('room', n.room).join(' / ') : pair('noticeAll').join(' / ');
+        body.append(el('span', 'n-head', `${to} · ${two(at.getHours())}:${two(at.getMinutes())}`));
+        if (n.ja) body.append(el('p', 'n-text n-ja', n.ja));
+        if (n.fr) body.append(el('p', 'n-text n-fr', n.fr));
+        const x = el('button', 'n-x', '✕');
+        x.type = 'button';
+        x.title = pair('noticeHide').join(' / ');
+        x.setAttribute('aria-label', x.title);
+        x.addEventListener('click', () => {
+          hiddenNotices.add(n.id);
+          localStorage.setItem(NOTICE_HIDDEN_KEY, JSON.stringify([...hiddenNotices].slice(-50)));
+          renderNotices();
+        });
+        d.append(body, x);
+        return d;
+      }),
+    );
+  }
+  for (const n of vis) seenNotices.add(n.id);
+  noticesLoaded = true;
 }
 
 // 名前を変えたら、この端末でアップロードした写真と、出したアイデアの名前も変える

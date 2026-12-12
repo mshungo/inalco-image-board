@@ -689,6 +689,16 @@ app.get('/api/rooms', (req, res) => {
   res.set('Cache-Control', 'no-store').json({ rooms: config.rooms.map((id) => ({ id, count: counts[id], info: info[id] || null })) });
 });
 
+// オーサーからのお知らせ。送り先（'all' か ルーム ID）ごとに最新の 1 件だけ持つ（メモリだけ。起動し直すと消える）
+const notices = new Map();
+const NOTICE_MAX = 300;
+function noticesFor(room) {
+  return [...notices.values()]
+    .filter((n) => n.target === 'all' || n.target === room)
+    .sort((a, b) => b.at - a.at)
+    .map((n) => ({ id: n.id, ja: n.ja, fr: n.fr, at: n.at, room: n.target === 'all' ? null : n.target }));
+}
+
 app.get('/api/rooms/:room/images', roomParam, (req, res) => {
   const voter = voterOf(req);
   markSeen(req.params.room, voter, nameOf(req));
@@ -696,7 +706,7 @@ app.get('/api/rooms/:room/images', roomParam, (req, res) => {
     .filter((m) => m.room === req.params.room && isLive(m))
     .sort((a, b) => b.createdAt - a.createdAt)
     .map((m) => publicMeta(m, voter));
-  res.set('Cache-Control', 'no-store').json({ images: list, now: Date.now() });
+  res.set('Cache-Control', 'no-store').json({ images: list, now: Date.now(), notices: noticesFor(req.params.room) });
 });
 
 app.get('/api/rooms/:room/events', roomParam, (req, res) => {
@@ -978,7 +988,7 @@ app.post('/api/hello', (req, res) => {
   if (!rateOk(`hello:${req.ip}`, 2000)) return res.status(429).json({ error: 'rate' });
   const room = String(req.query.room || '');
   touchOnline(voter, nameOf(req), config.rooms.includes(room) ? room : online.get(voter)?.where ?? null);
-  res.set('Cache-Control', 'no-store').json({ ok: true });
+  res.set('Cache-Control', 'no-store').json({ ok: true, notices: noticesFor(config.rooms.includes(room) ? room : null) });
 });
 
 app.post('/api/me/name', express.json({ limit: '1kb' }), async (req, res) => {
@@ -1035,6 +1045,19 @@ app.delete('/api/images/:id/ideas/:idea', async (req, res) => {
 // ---------------------------------------------------------------- 管理画面（オーサーだけ）
 // 各ルームの写真・数・いる人と、活動の記録。画面は 2 秒ごとに ?since=前に受け取った番号 で取りに来る
 app.get('/admin', (req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(__dirname, 'public', 'admin.html')));
+// オーサーがルームにメッセージを送る（{ target: 'all' | ルーム ID, ja, fr }）。文が空なら、その送り先のメッセージを消す
+app.post('/api/admin/notice', express.json({ limit: '8kb' }), (req, res) => {
+  if (!adminOf(req)) return res.status(403).json({ error: 'forbidden' });
+  const target = String(req.body?.target || 'all');
+  if (target !== 'all' && !config.rooms.includes(target)) return res.status(400).json({ error: 'room' });
+  const ja = multiLine(req.body?.ja, NOTICE_MAX);
+  const fr = multiLine(req.body?.fr, NOTICE_MAX);
+  if (!ja && !fr) notices.delete(target);
+  else notices.set(target, { id: newIdeaId(), target, ja, fr, at: Date.now() });
+  for (const r of target === 'all' ? config.rooms : [target]) notifyRoom(r);
+  res.json({ notices: [...notices.values()] });
+});
+
 app.get('/api/admin/overview', (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!adminOf(req)) return res.status(403).json({ error: 'forbidden' });
@@ -1055,7 +1078,7 @@ app.get('/api/admin/overview', (req, res) => {
       }),
   }));
   const fresh = activity.filter((a) => a.seq > since).slice(-300).map(({ voter, ...a }) => a);
-  res.json({ now: Date.now(), seq: activitySeq, rooms, online: onlineList(), activity: fresh, realtime: config.realtime });
+  res.json({ now: Date.now(), seq: activitySeq, rooms, online: onlineList(), activity: fresh, realtime: config.realtime, notices: [...notices.values()] });
 });
 
 app.get('/f/:id/:kind', (req, res) => {
