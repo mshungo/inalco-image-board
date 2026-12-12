@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f3efe8">
-  <title>INALCO 交流会 画像ボード / Échange INALCO</title>
+  <title>INALCO こうりゅうかい しゃしんボード / Échange INALCO</title>
   <meta name="robots" content="noindex">
   <link rel="icon" href="/inalco-image-board/demo/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/inalco-image-board/demo/style.css">
@@ -15,12 +15,12 @@
     <a class="brand" href="/inalco-image-board/demo/">
       <span class="brand-mark" aria-hidden="true">日仏</span>
       <span class="brand-text">
-        <span class="ja" lang="ja">INALCO 交流会 画像ボード</span>
+        <span class="ja" lang="ja">INALCO こうりゅうかい しゃしんボード</span>
         <span class="fr" lang="fr">Échange INALCO — tableau d’images</span>
       </span>
     </a>
     <!-- 現在時刻と、ページを開いてからの時間（いつも上に見える） -->
-    <div class="clock" aria-label="現在時刻 / Heure actuelle">
+    <div class="clock" aria-label="いまの じこく / Heure actuelle">
       <time class="clock-now" data-clock-now></time>
       <span class="clock-since"><span data-i18n="openedFor"></span> <span class="clock-v" data-clock-since></span></span>
     </div>
@@ -83,7 +83,7 @@
   <div id="viewer" class="viewer" hidden role="dialog" aria-modal="true">
     <div class="v-bar">
       <span id="vName" class="v-name"></span>
-      <div class="clock dark" aria-label="現在時刻 / Heure actuelle">
+      <div class="clock dark" aria-label="いまの じこく / Heure actuelle">
         <time class="clock-now" data-clock-now></time>
         <span class="clock-since"><span data-i18n="openedFor"></span> <span class="clock-v" data-clock-since></span></span>
       </div>
@@ -96,15 +96,15 @@
         <span id="vReacts" class="reacts"></span>
         <button type="button" id="vCopy" class="btn" data-i18n="copy"></button>
         <button type="button" id="vDelete" class="btn danger" data-i18n="del" hidden></button>
-        <button type="button" id="vClose" class="btn icon" aria-label="閉じる / Fermer">✕</button>
+        <button type="button" id="vClose" class="btn icon" aria-label="とじる / Fermer">✕</button>
       </div>
     </div>
     <div class="v-body">
       <div class="v-stage" id="vStage">
-        <button type="button" id="vPrev" class="nav prev" aria-label="前へ / Précédent">‹</button>
+        <button type="button" id="vPrev" class="nav prev" aria-label="まえへ / Précédent">‹</button>
         <img id="vImg" alt="">
         <div id="vPh" class="ph big" hidden></div>
-        <button type="button" id="vNext" class="nav next" aria-label="次へ / Suivant">›</button>
+        <button type="button" id="vNext" class="nav next" aria-label="つぎへ / Suivant">›</button>
       </div>
       <aside class="v-panel">
         <!-- 解説プレート: タイトル（票がいちばん多い案）、撮った人、キャプション（投稿した人が書く） -->
