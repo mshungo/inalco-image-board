@@ -532,11 +532,11 @@
     const band = document.createElement('div');
     band.className = 'demo-band';
     band.innerHTML = `
-      <span><span class="ja" lang="ja"><strong>れんしゅうよう デモ</strong>：しゃしんは この たんまつだけに ほぞんされます</span>
+      <span><span class="ja" lang="ja"><strong>練習用のデモ</strong>：写真はこのパソコン・スマホの中だけに保存されます</span>
         <span class="fr" lang="fr"><strong>Démo</strong> : les photos restent sur cet appareil</span></span>
-      <button type="button">やりなおす / Recommencer</button>`;
+      <button type="button">やり直す / Recommencer</button>`;
     band.querySelector('button').addEventListener('click', () => {
-      if (confirm('デモを さいしょの じょうたいに もどしますか？\nRevenir à l’état initial de la démo ?')) window.DEMO.reset();
+      if (confirm('デモを最初にもどしますか？\nRevenir à l’état initial de la démo ?')) window.DEMO.reset();
     });
     document.body.prepend(band);
   });
