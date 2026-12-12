@@ -23,9 +23,14 @@ if (!openedAt || openedAt > Date.now()) {
   openedAt = Date.now();
   sessionStorage.setItem(OPENED_KEY, String(openedAt));
 }
+const tzF = (tz) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const fmtJa = tzF('Asia/Tokyo');
+const fmtFr = tzF('Europe/Paris');
 function paintClock() {
-  const now = hm(Date.now()); // 秒は出さない
-  if ($('#aNow').textContent !== now) $('#aNow').textContent = now;
+  const ja = fmtJa.format(Date.now()); // 秒は出さない
+  const fr = fmtFr.format(Date.now());
+  if ($('#aNow').textContent !== ja) $('#aNow').textContent = ja;
+  if ($('#aNowFr').textContent !== fr) $('#aNowFr').textContent = fr;
   const s = Math.floor(Math.max(0, Date.now() - openedAt) / 60000);
   $('#aSince').textContent = `${Math.floor(s / 60)}:${two(s % 60)}`; // 時間:分
 }
@@ -243,7 +248,7 @@ function setAdminNotices(list) {
     ...[...list].sort((x, y) => y.at - x.at).map((n) => {
       const li = el('li', 'a-notice-item');
       const head = el('div', 'a-notice-head');
-      head.append(el('b', null, noticeToName(n.target)), el('span', 'a-notice-at', `${hm(n.at)} に送信`));
+      head.append(el('b', null, noticeToName(n.target)), el('span', 'a-notice-at', `${fmtJa.format(n.at)}（フランス ${fmtFr.format(n.at)}）に送信`));
       const del = el('button', 'a-notice-del', '消す');
       del.type = 'button';
       del.addEventListener('click', () => sendNotice(n.target, '', ''));

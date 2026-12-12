@@ -20,7 +20,10 @@
     </a>
     <!-- 現在時刻と、ページを開いてからの時間（いつも上に見える） -->
     <div class="clock" aria-label="今の時間 / Heure actuelle">
-      <time class="clock-now" data-clock-now></time>
+      <span class="clock-zones">
+        <span class="zone"><span class="zone-l">日本 / Japon</span><time class="clock-now" data-clock-tz="Asia/Tokyo"></time></span>
+        <span class="zone"><span class="zone-l">フランス / France</span><time class="clock-now" data-clock-tz="Europe/Paris"></time></span>
+      </span>
       <span class="clock-since"><span data-i18n="openedFor"></span> <span class="clock-v" data-clock-since></span><button type="button" class="clock-reset" data-clock-reset aria-label="ゼロにもどす / Remettre à zéro" title="ゼロにもどす / Remettre à zéro">↺</button></span>
     </div>
     <!-- 自分の名前（押すと変えられる） -->
@@ -88,7 +91,10 @@
     <div class="v-bar">
       <span id="vName" class="v-name"></span>
       <div class="clock dark" aria-label="今の時間 / Heure actuelle">
-        <time class="clock-now" data-clock-now></time>
+        <span class="clock-zones">
+        <span class="zone"><span class="zone-l">日本 / Japon</span><time class="clock-now" data-clock-tz="Asia/Tokyo"></time></span>
+        <span class="zone"><span class="zone-l">フランス / France</span><time class="clock-now" data-clock-tz="Europe/Paris"></time></span>
+      </span>
         <span class="clock-since"><span data-i18n="openedFor"></span> <span class="clock-v" data-clock-since></span><button type="button" class="clock-reset" data-clock-reset aria-label="ゼロにもどす / Remettre à zéro" title="ゼロにもどす / Remettre à zéro">↺</button></span>
       </div>
       <div class="v-actions">

@@ -2249,7 +2249,6 @@ function renderNotices() {
   const sig = JSON.stringify(vis);
   if (sig === noticeSig) return;
   noticeSig = sig;
-  const two = (n) => String(n).padStart(2, '0');
   for (const box of document.querySelectorAll('[data-notices]')) {
     box.hidden = !vis.length;
     box.replaceChildren(
@@ -2260,7 +2259,7 @@ function renderNotices() {
         const body = el('div', 'n-body');
         const at = new Date(n.at);
         const to = n.room ? pair('room', n.room).join(' / ') : pair('noticeAll').join(' / ');
-        body.append(el('span', 'n-head', `${to} · ${two(at.getHours())}:${two(at.getMinutes())}`));
+        body.append(el('span', 'n-head', `${to} · ${tzTime(at, 'Asia/Tokyo')} 日本 / ${tzTime(at, 'Europe/Paris')} France`));
         if (n.ja) body.append(el('p', 'n-text n-ja', n.ja));
         if (n.fr) body.append(el('p', 'n-text n-fr', n.fr));
         const x = el('button', 'n-x', '✕');
@@ -2300,14 +2299,21 @@ if (!OPENED_AT || OPENED_AT > Date.now()) {
   sessionStorage.setItem(OPENED_KEY, String(OPENED_AT));
 }
 const two = (n) => String(n).padStart(2, '0');
+// 日本時間とフランス時間を両方出す（端末の時刻のずれに関係なく、それぞれの国の時刻）
+const tzFmt = new Map();
+function tzTime(t, tz) {
+  if (!tzFmt.has(tz)) tzFmt.set(tz, new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
+  return tzFmt.get(tz).format(t);
+}
 function paintClock() {
-  const d = new Date();
-  const now = `${two(d.getHours())}:${two(d.getMinutes())}`; // 秒は出さない
   const e = Math.max(0, Math.floor((Date.now() - OPENED_AT) / 1000));
   const hh = Math.floor(e / 3600);
   const mm = Math.floor((e % 3600) / 60);
   const since = `${hh}:${two(mm)}`; // 時間:分（秒は出さない）
-  for (const n of document.querySelectorAll('[data-clock-now]')) if (n.textContent !== now) n.textContent = now;
+  for (const n of document.querySelectorAll('[data-clock-tz]')) {
+    const v = tzTime(Date.now(), n.dataset.clockTz); // 秒は出さない
+    if (n.textContent !== v) n.textContent = v;
+  }
   for (const n of document.querySelectorAll('[data-clock-since]')) if (n.textContent !== since) n.textContent = since;
 }
 function startClock() {
