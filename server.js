@@ -237,6 +237,18 @@ async function loadExisting() {
 
 async function cleanup() {
   for (const [id, m] of images) if (!isLive(m)) await removeImage(id);
+  // 時間が来て全部消えたら、写真のタイトルや名前が入った記録も消す
+  if (isClosed()) {
+    activity.length = 0;
+    notices.clear();
+  }
+}
+// アクティヴィティのあと（ENTRY_WORDS あり）で、消す時刻が過ぎたか、写真が1枚も残っていない
+function isClosed() {
+  if (!config.entryWords.length) return false;
+  if (config.deleteAt && Date.now() >= config.deleteAt) return true;
+  for (const m of images.values()) if (isLive(m)) return false;
+  return true;
 }
 
 const totalBytes = () => [...images.values()].reduce((s, m) => s + (m.diskBytes || 0), 0);
@@ -640,9 +652,11 @@ const entryTag = sha256(config.entryWords.join(',')).toString('base64url').slice
 const entryOk = (req) => !config.entryWords.length || Boolean(adminOf(req)) || readToken(parseCookies(req)[ENTRY_COOKIE])?.e === entryTag;
 const ENTRY_OPEN = new Set(['/api/config', '/api/me', '/api/entry']);
 app.use((req, res, next) => {
-  if (!config.entryWords.length || ENTRY_OPEN.has(req.path)) return next();
+  if (!config.entryWords.length || req.path === '/api/config' || req.path === '/api/me') return next();
   if (!req.path.startsWith('/api/') && !req.path.startsWith('/f/')) return next();
-  if (entryOk(req)) return next();
+  // 消したあとは、オーサー以外は何も見られない（合言葉も聞かない）
+  if (isClosed() && !adminOf(req)) return res.status(410).set('Cache-Control', 'no-store').json({ error: 'deleted' });
+  if (ENTRY_OPEN.has(req.path) || entryOk(req)) return next();
   res.status(401).set('Cache-Control', 'no-store').json({ error: 'entry' });
 });
 // いちばん遅く消える写真の時刻（入口の「あと何時間で消えます」に使う）
@@ -693,7 +707,7 @@ app.get('/api/config', (req, res) => {
     realtime: config.realtime,
     reactions: REACTIONS,
     cheerMax: CHEER_MAX,
-    entry: config.entryWords.length ? { ok: entryOk(req), deleteAt: lastDeleteAt() } : null,
+    entry: config.entryWords.length ? { ok: entryOk(req), deleteAt: lastDeleteAt(), deleted: isClosed() && !adminOf(req) } : null,
   });
 });
 
