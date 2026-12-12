@@ -46,6 +46,8 @@ const I18N = {
   copyFail: ['コピーできませんでした', 'Impossible de copier'],
   del: ['消す', 'Supprimer'],
   edit: ['直す', 'Modifier'],
+  prevPhoto: ['前の写真', 'Photo précédente'],
+  nextPhoto: ['次の写真', 'Photo suivante'],
   confirmDel: ['この写真を消しますか？（元にもどせません）', 'Supprimer cette image ? (irréversible)'],
   deleted: ['消しました', 'Image supprimée'],
   // オーサーだけ: ルームの写真をまとめて消す（リハーサルのあとや、終了後）
@@ -1525,10 +1527,7 @@ function showViewer(id) {
   paintCheer($('#vCheer'), m);
   $('#vReacts').dataset.reactId = m.id;
   paintReacts($('#vReacts'), m);
-  const list = visibleImages();
-  const i = list.findIndex((x) => x.id === id);
-  $('#vPrev').hidden = i <= 0;
-  $('#vNext').hidden = i < 0 || i >= list.length - 1;
+  paintStrip();
   if (changed) {
     $('.v-panel').scrollTop = 0;
     $('.v-body').scrollTop = 0;
@@ -1567,7 +1566,6 @@ function fitWork() {
   stage.classList.toggle('roomy', roomy);
   const stageW = stage.clientWidth - px(stage, 'paddingLeft', 'paddingRight');
   const stageH = stage.clientHeight - px(stage, 'paddingTop', 'paddingBottom');
-  const navW = HOVER.matches ? 46 : 0; // 「前へ・次へ」の矢印の場所（スマホでは出ない）
   // ボタンや矢印は、写真には重ねない。額縁の右に場所がなければ、額縁の下に横一列で並べる
   let row = false;
   let rowH = 0;
@@ -1577,7 +1575,7 @@ function fitWork() {
     const usedCartelH = cartel.offsetHeight;
     const usedRowH = rowH;
     work.classList.toggle('row', row);
-    hang.style.paddingRight = roomy && extra ? `${104 + extra}px` : '';
+    hang.style.paddingRight = roomy && extra ? `${64 + extra}px` : '';
     const availW = Math.max(120, stageW - px(hang, 'paddingLeft', 'paddingRight'));
     // 額縁の下のボタンの列。スマホ（壁やページがスクロールする）では 1 行分だけ空ける（2 行目からはスクロールで）
     const scrolls = STACKED.matches || SHORT.matches;
@@ -1629,7 +1627,7 @@ function fitWork() {
       if (roomy && !extra && sideW > 54) {
         extra = sideW - 50; // 列が 2 列以上なら、右の場所を広げる
         changed = true;
-      } else if (!roomy && (stageW - w) / 2 < 12 + sideW + navW + 4) {
+      } else if (!roomy && (stageW - w) / 2 < 12 + sideW + 4) {
         row = true; // 額縁の右にボタンと矢印の場所がない
         changed = true;
       }
@@ -1851,8 +1849,62 @@ function step(d) {
   const i = list.findIndex((x) => x.id === state.viewerId);
   const next = list[i + d];
   if (i < 0 || !next) return;
-  history.replaceState({}, '', `${roomPath()}/i/${next.id}`);
-  showViewer(next.id);
+  goTo(next.id);
+}
+function goTo(id) {
+  if (id === state.viewerId) return;
+  history.replaceState({}, '', `${roomPath()}/i/${id}`);
+  showViewer(id);
+}
+
+// 下の帯: このルームの写真を小さく並べる（ボードと同じ順）。今の写真に金の枠。押すとその写真へ
+let stripKey = '';
+function paintStrip() {
+  const list = visibleImages();
+  const i = list.findIndex((x) => x.id === state.viewerId);
+  $('#vPrev').disabled = i <= 0;
+  $('#vNext').disabled = i < 0 || i >= list.length - 1;
+  $('#vPos').textContent = i < 0 ? '' : `${i + 1} / ${list.length}`;
+  const box = $('#vThumbs');
+  const key = list.map((x) => `${x.id}:${x.hasPreview ? 1 : 0}:${x.titleJa || ''}:${x.titleFr || ''}`).join('|');
+  if (key !== stripKey) {
+    stripKey = key;
+    box.replaceChildren(
+      ...list.map((x) => {
+        const b = el('button', 'thumb');
+        b.type = 'button';
+        b.dataset.id = x.id;
+        b.title = [workNo(x), titleText(x) || t('untitled'), x.author].filter(Boolean).join(' — ');
+        b.setAttribute('aria-label', b.title);
+        if (x.hasPreview) {
+          const img = el('img');
+          img.alt = '';
+          img.loading = 'lazy';
+          img.src = fileUrl(x.id, 'thumb');
+          b.append(img);
+        } else b.append(el('span', 't-ext', (x.ext || '?').toUpperCase()));
+        b.append(el('span', 't-no', workNo(x).replace(/^No\.\s*/, '')));
+        b.addEventListener('click', () => goTo(x.id));
+        const li = el('li');
+        li.append(b);
+        return li;
+      }),
+    );
+  }
+  let cur = null;
+  for (const b of box.querySelectorAll('.thumb')) {
+    const on = b.dataset.id === state.viewerId;
+    b.classList.toggle('cur', on);
+    if (on) {
+      b.setAttribute('aria-current', 'true');
+      cur = b;
+    } else b.removeAttribute('aria-current');
+  }
+  // 今の写真が帯のまん中に来るように（帯だけを横にスクロール）
+  if (cur) {
+    const left = cur.parentElement.offsetLeft - (box.clientWidth - cur.offsetWidth) / 2;
+    box.scrollTo({ left: Math.max(0, left), behavior: viewer.hidden ? 'auto' : 'smooth' });
+  }
 }
 
 $('#vClose').addEventListener('click', () => closeViewer());

@@ -103,8 +103,6 @@
           <div class="v-work" id="vWork">
             <img id="vImg" class="framed" alt="">
             <div id="vPh" class="framed ph big" hidden></div>
-            <button type="button" id="vPrev" class="nav prev" aria-label="前へ / Précédent">‹</button>
-            <button type="button" id="vNext" class="nav next" aria-label="次へ / Suivant">›</button>
             <!-- イイネ・連打・絵文字は写真のそばに（ライブ配信のように、額縁の右下からたてに並べる） -->
             <div class="v-side">
               <button type="button" id="vLike" class="like">
@@ -144,6 +142,15 @@
         <div class="zoom-note small"><span class="zoom-note-i" aria-hidden="true">💬</span><p class="bi-block" data-i18n="zoomNote"></p></div>
       </aside>
     </div>
+    <!-- 前の写真・次の写真: 下の帯。このルームの写真を小さく並べて、今の写真に金の枠 -->
+    <nav class="v-strip" aria-label="写真 / Photos">
+      <button type="button" id="vPrev" class="strip-btn prev"><span class="arw" aria-hidden="true">‹</span><span class="bi-block" data-i18n="prevPhoto"></span></button>
+      <div class="strip-mid">
+        <ol id="vThumbs" class="strip-thumbs"></ol>
+        <span id="vPos" class="strip-pos"></span>
+      </div>
+      <button type="button" id="vNext" class="strip-btn next"><span class="bi-block" data-i18n="nextPhoto"></span><span class="arw" aria-hidden="true">›</span></button>
+    </nav>
   </div>
 
   <!-- アップロード前の確認 / 情報の編集 -->
