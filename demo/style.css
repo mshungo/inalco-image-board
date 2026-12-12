@@ -421,6 +421,11 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; background: var(--ma
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+/* ラベルの見出し「タイトル / Titre」「解説 / Légende」（小さく、控えめに。日本語とフランス語は同じ大きさ） */
+.c-label { margin: 0 0 3px; font-size: 10.5px; font-weight: 400; letter-spacing: .08em; color: var(--muted); }
+.plaque .c-label { font-size: 10px; margin-bottom: 2px; }
+.plaque .p-legend-l { margin-top: 8px; }
+.p-legend-l + .p-caption { margin-top: 0; }
 /* イイネなどは、ラベルの下（壁の上）に */
 .p-actions { display: flex; align-items: center; justify-content: center; gap: 2px; margin-top: -6px; }
 .ph {
@@ -787,7 +792,8 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; background: var(--ma
 .v-author::after { width: 30px; margin: 7px 0 8px; }
 .v-title .p-title { gap: 2px; line-height: 1.32; }
 .v-title .p-ja, .v-title .p-fr { font-size: 20px; }
-.v-caption { margin: 9px 0 0; font-size: 13.5px; line-height: 1.75; color: rgba(244, 239, 229, .88); white-space: pre-wrap; overflow-wrap: anywhere; }
+.v-legend { margin-top: 9px; }
+.v-caption { margin: 0; font-size: 13.5px; line-height: 1.75; color: rgba(244, 239, 229, .88); white-space: pre-wrap; overflow-wrap: anywhere; }
 /* 幅のあるラベル: 左に作者とタイトル、右の列にキャプション（ラベルが低くなる） */
 .cartel.wide {
   display: grid;
@@ -800,7 +806,7 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; background: var(--ma
 .cartel.wide .cartel-top { grid-area: top; }
 .cartel.wide .v-author { grid-area: author; }
 .cartel.wide .v-title { grid-area: title; }
-.cartel.wide .v-caption { grid-area: cap; align-self: stretch; margin-top: 7px; padding-left: 18px; border-left: 1px solid rgba(255, 255, 255, .14); }
+.cartel.wide .v-legend { grid-area: cap; align-self: stretch; margin-top: 7px; padding-left: 18px; border-left: 1px solid rgba(255, 255, 255, .14); }
 
 /* 右側：タイトルのアイデア（壁の色） */
 .v-panel {

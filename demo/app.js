@@ -115,8 +115,11 @@ const I18N = {
   ideaFail: ['アイデアを送れませんでした', 'Impossible d’envoyer la proposition'],
   titleJaPh: ['日本語', 'japonais'],
   titleFrPh: ['フランス語', 'français'],
-  // キャプション（画像の説明）。アップロードした人が書く
-  captionPh: ['キャプション（書かなくてもいい）', 'Légende (facultatif)'],
+  // 作品ラベルの見出し。フランス語のことば（Titre・Légende）を覚えられるように、日本語と並べて出す
+  titleL: ['タイトル', 'Titre'],
+  legendL: ['解説', 'Légende'],
+  // 解説（写真の説明）。アップロードした人が書く
+  captionPh: ['書かなくてもいい', 'facultatif'],
   yesUpload: ['アップロード', 'Envoyer'],
   cancel: ['やめる', 'Annuler'],
   save: ['保存', 'Enregistrer'],
@@ -504,8 +507,8 @@ function card(m) {
   li.append(slot);
 
   const plaque = el('div', 'plaque');
-  plaque.append(el('p', 'p-no', workNo(m)), el('p', 'p-who', authorLabel(m.author)), plaqueTitle(m, el('p', 'p-title')), paintWhen(el('p', 'p-when'), m));
-  if (m.caption) plaque.append(el('p', 'p-caption', m.caption));
+  plaque.append(el('p', 'p-no', workNo(m)), el('p', 'p-who', authorLabel(m.author)), bi(el('p', 'c-label'), 'titleL'), plaqueTitle(m, el('p', 'p-title')), paintWhen(el('p', 'p-when'), m));
+  if (m.caption) plaque.append(bi(el('p', 'c-label p-legend-l'), 'legendL'), el('p', 'p-caption', m.caption));
   li.append(plaque);
   // イイネなどはラベルの外（壁の上）に
   const actions = el('div', 'p-actions');
@@ -1090,6 +1093,7 @@ function captionField(i) {
   const box = el('div', 'pv-fields');
   info.titles[i] ||= { ja: '', fr: '' };
   box.append(bi(el('span', 'pv-label'), 'tempTitle'), titleInput(i, 'ja'), titleInput(i, 'fr'));
+  box.append(bi(el('span', 'pv-label'), 'legendL'));
   const ta = el('textarea');
   ta.rows = 3;
   ta.maxLength = 600;
@@ -1509,7 +1513,7 @@ function fitWork() {
   const img = $('#vImg');
   const side = $('.v-side');
   const cartel = $('#vCartel');
-  const hasCaption = !$('#vCaption').hidden;
+  const hasCaption = !$('#vLegend').hidden;
   const px = (node, ...keys) => {
     const cs = getComputedStyle(node);
     return keys.reduce((a, k) => a + (parseFloat(cs[k]) || 0), 0);
@@ -1585,7 +1589,7 @@ function renderPanel(m) {
   $('#vPlaque').replaceChildren(plaqueTitle(m, el('p', 'p-title')));
   $('#vAuthor').textContent = authorLabel(m.author);
   $('#vCaption').textContent = m.caption || '';
-  $('#vCaption').hidden = !m.caption;
+  $('#vLegend').hidden = !m.caption;
   paintWhen($('#vWhen'), m);
   renderIdeas(m);
   // 仮タイトル・キャプションは、投稿した人（とオーサー）だけ
