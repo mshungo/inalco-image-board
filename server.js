@@ -894,6 +894,40 @@ app.patch('/api/images/:id/ideas/:idea', express.json({ limit: '8kb' }), async (
   res.json({ image: publicMeta(m, voter) });
 });
 
+// 名前を変えたら、その人がアップロードした写真の名前と、出したアイデアの名前も変える（同じ端末＝同じ投票者IDのものだけ）
+app.post('/api/me/name', express.json({ limit: '1kb' }), async (req, res) => {
+  const voter = voterOf(req);
+  if (!voter) return res.status(400).json({ error: 'voter' });
+  const name = oneLine(req.body?.name, LIMITS.author);
+  if (!name) return res.status(400).json({ error: 'empty' });
+  if (!rateOk(`name:${req.ip}`, 60)) return res.status(429).json({ error: 'rate' });
+  const rooms = new Set();
+  let photos = 0;
+  let ideas = 0;
+  for (const m of images.values()) {
+    if (!isLive(m)) continue;
+    let changed = false;
+    if (m.ownerVoter === voter && m.author !== name) {
+      m.author = name;
+      photos++;
+      changed = true;
+    }
+    for (const x of m.ideas || []) {
+      if (x.byVoter === voter && x.by !== name) {
+        x.by = name;
+        ideas++;
+        changed = true;
+      }
+    }
+    if (!changed) continue;
+    m.updatedAt = Date.now();
+    await saveMeta(m);
+    rooms.add(m.room);
+  }
+  for (const r of rooms) notifyRoom(r);
+  res.json({ photos, ideas });
+});
+
 // 案を取り消す（出した人とオーサー。仮タイトルはアップロードした本人も）
 app.delete('/api/images/:id/ideas/:idea', async (req, res) => {
   const m = getLive(req.params.id);

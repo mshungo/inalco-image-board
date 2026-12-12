@@ -109,6 +109,8 @@ const I18N = {
   // 時計の下: ページを開いてからの時間
   openedFor: ['開いてから', 'page ouverte depuis'],
   adminLink: ['管理画面', 'Tableau de bord'],
+  // 名前を変えたとき
+  renamed: (n) => [`アップロードした写真と出したアイデアの名前も「${n}」にしました`, `Vos photos et propositions sont maintenant au nom de « ${n} »`],
   // コメントや質問はボードではなく Zoom で
   zoomNote: ['コメントや質問をしたければ、Zoom上で発言をしましょう！', 'Pour un commentaire ou une question, prenez la parole sur Zoom !'],
   confirmDelIdea: ['このアイデアを消しますか？', 'Retirer cette proposition ?'],
@@ -1628,11 +1630,6 @@ function topIdeaOf(m) {
   return best;
 }
 
-// タイトルは日本語・フランス語の両方がのぞましい。片方だけなら「このままでいいですか？」
-function okOneLang(ja, fr) {
-  if (Boolean(ja) === Boolean(fr)) return true;
-  return confirm(pair(ja ? 'noFr' : 'noJa').join('\n'));
-}
 
 // 直している案（{ imageId, ideaId, ja, fr }）。直しているあいだは一覧を描き直さない（入力が消えないように）
 let ideaEdit = null;
@@ -1665,8 +1662,7 @@ function ideaEditor(m, x) {
     e.preventDefault();
     const a = ja.value.trim();
     const b = fr.value.trim();
-    if (!a && !b) return toast(errText('empty'));
-    if (!okOneLang(a, b)) return;
+    if (!a && !b) return toast(errText('empty')); // アイデアは日本語・フランス語のどちらか一方だけでもいい
     save.disabled = true;
     const r = await api(`/api/images/${m.id}/ideas/${x.id}`, { method: 'PATCH', headers: ideaHeaders(m.id), body: JSON.stringify({ ja: a, fr: b }) });
     save.disabled = false;
@@ -1785,7 +1781,6 @@ $('#ideaForm').addEventListener('submit', async (e) => {
     $('#tJa').focus();
     return toast(errText('empty'));
   }
-  if (!okOneLang(ja, fr)) return (ja ? $('#tFr') : $('#tJa')).focus();
   const btn = $('#tSave');
   btn.disabled = true;
   const r = await api(`/api/images/${id}/ideas`, { method: 'POST', headers: ideaHeaders(id), body: JSON.stringify({ ja, fr, name: myName() }) });
@@ -1972,10 +1967,21 @@ $('#nameForm').addEventListener('submit', (e) => {
     $('#nName').focus();
     return;
   }
+  const before = myName();
   setMyName(n);
   renderMe();
   nameDlg.close();
+  if (before && before !== n) renameMine(n);
 });
+
+// 名前を変えたら、この端末でアップロードした写真と、出したアイデアの名前も変える
+async function renameMine(n) {
+  const r = await api('/api/me/name', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Voter': state.voter }, body: JSON.stringify({ name: n }) });
+  if (!r.ok) return toast(errText(r.status === 429 ? 'rate' : 'network'));
+  if (!r.data.photos && !r.data.ideas) return;
+  toast(t('renamed', n));
+  if (state.room) await loadImages();
+}
 $('#meBtn').addEventListener('click', askName);
 
 // ------------------------------------------------------------ 起動

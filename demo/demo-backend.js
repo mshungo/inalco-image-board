@@ -297,6 +297,33 @@
       return ok({ ttlHours: 24, maxFileMb: MAX_FILE_MB, rooms: ROOMS, uploadPasswordRequired: false, githubLogin: false, passwordLogin: false, realtime: 'poll', reactions: REACTIONS, cheerMax: CHEER_MAX, demo: true });
     }
     if (method === 'GET' && path === '/api/me') return ok({ admin: false, login: null });
+    // 名前を変えたら、自分がアップロードした写真と、出したアイデアの名前も変える
+    if (method === 'POST' && path === '/api/me/name') {
+      const voter = voterOf(h);
+      if (!voter) return err(400, 'voter');
+      const name = oneLine(body?.name, LIMITS.author);
+      if (!name) return err(400, 'empty');
+      let photos = 0;
+      let ideas = 0;
+      for (const rec of images.values()) {
+        const m = rec.meta;
+        let changed = false;
+        if (m.ownerVoter && m.ownerVoter === voter && m.author !== name) {
+          m.author = name;
+          photos++;
+          changed = true;
+        }
+        for (const x of m.ideas || []) {
+          if (x.byVoter && x.byVoter === voter && x.by !== name) {
+            x.by = name;
+            ideas++;
+            changed = true;
+          }
+        }
+        if (changed) await touch(rec);
+      }
+      return ok({ photos, ideas });
+    }
     if (method === 'GET' && path === '/api/rooms') {
       return ok({ rooms: ROOMS.map((id) => ({ id, count: [...images.values()].filter((r) => r.meta.room === id && r.meta.expiresAt > Date.now()).length })) });
     }
