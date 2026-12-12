@@ -18,6 +18,10 @@ const MB = 1024 * 1024;
 
 // ---------------------------------------------------------------- 設定
 const str = (k, d = '') => (process.env[k] ?? d).trim();
+// 全角・大文字で入れても通るように
+function normWord(w) {
+  return String(w || '').normalize('NFKC').trim().toLowerCase();
+}
 const num = (k, d) => {
   const v = Number(process.env[k]);
   return Number.isFinite(v) && v > 0 ? v : d;
@@ -44,6 +48,10 @@ const config = {
   trustProxy: str('TRUST_PROXY'),
   // sse: 即時通知（既定） / poll: 数秒おきに取りに行く（SSE を通さない Cloudflare Quick Tunnel 用）
   realtime: str('REALTIME', 'sse') === 'poll' ? 'poll' : 'sse',
+  // 入るときの合言葉（カンマ区切り。大文字・小文字は区別しない）。空なら聞かない
+  entryWords: str('ENTRY_WORDS').split(',').map((w) => normWord(w)).filter(Boolean),
+  // 写真を消す時刻（ISO 形式。例: 2026-12-13T10:00+09:00）。TTL より早いときはこちらが先
+  deleteAt: Date.parse(str('DELETE_AT')) || 0,
 };
 if (!config.rooms.length) config.rooms = ['1', '2', '3'];
 const TTL_MS = config.ttlHours * 3600_000;
@@ -63,7 +71,8 @@ const newId = () => crypto.randomBytes(9).toString('base64url');
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest();
 const safeEqual = (a, b) => crypto.timingSafeEqual(sha256(a), sha256(b));
 const dirOf = (id) => path.join(config.dataDir, id);
-const isLive = (m) => m.expiresAt > Date.now();
+const expOf = (m) => (config.deleteAt ? Math.min(m.expiresAt, config.deleteAt) : m.expiresAt);
+const isLive = (m) => expOf(m) > Date.now();
 
 // voter: 閲覧者の投票者IDのハッシュ（その人がイイネ済みか、自分の写真かを返すため）
 function publicMeta(m, voter = null) {
@@ -75,6 +84,7 @@ function publicMeta(m, voter = null) {
   const top = topIdea(ideas);
   return {
     ...rest,
+    expiresAt: expOf(m),
     titleJa: top?.ja || '',
     titleFr: top?.fr || '',
     ideas: ideas.map((x) => ({
@@ -622,6 +632,53 @@ const indexHtml = path.join(__dirname, 'public', 'index.html');
 app.use(express.static(path.join(__dirname, 'public'), { index: false, setHeaders: (res) => res.set('Cache-Control', 'no-cache') }));
 app.get(['/', '/r/:room', '/r/:room/i/:id'], (req, res) => res.set('Cache-Control', 'no-cache').sendFile(indexHtml));
 
+// ---------------------------------------------------------------- 入るときの合言葉
+// 合言葉が通った人には、署名した cookie を渡す（SESSION_SECRET があれば起動し直しても有効）。
+// 合言葉を変えると、前の cookie は使えなくなる
+const ENTRY_COOKIE = 'inalco_entry';
+const entryTag = sha256(config.entryWords.join(',')).toString('base64url').slice(0, 12);
+const entryOk = (req) => !config.entryWords.length || Boolean(adminOf(req)) || readToken(parseCookies(req)[ENTRY_COOKIE])?.e === entryTag;
+const ENTRY_OPEN = new Set(['/api/config', '/api/me', '/api/entry']);
+app.use((req, res, next) => {
+  if (!config.entryWords.length || ENTRY_OPEN.has(req.path)) return next();
+  if (!req.path.startsWith('/api/') && !req.path.startsWith('/f/')) return next();
+  if (entryOk(req)) return next();
+  res.status(401).set('Cache-Control', 'no-store').json({ error: 'entry' });
+});
+// いちばん遅く消える写真の時刻（入口の「あと何時間で消えます」に使う）
+function lastDeleteAt() {
+  let last = 0;
+  for (const m of images.values()) if (isLive(m)) last = Math.max(last, expOf(m));
+  return last || config.deleteAt || null;
+}
+const ENTRY_MAX_FAILS = 20;
+const ENTRY_LOCK_MS = 15 * 60_000;
+const entryFails = new Map(); // ip -> { count, reset }
+app.post('/api/entry', express.json({ limit: '1kb' }), (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!config.entryWords.length) return res.json({ ok: true });
+  const now = Date.now();
+  let f = entryFails.get(req.ip);
+  if (f && f.reset < now) {
+    entryFails.delete(req.ip);
+    f = null;
+  }
+  if (f && f.count >= ENTRY_MAX_FAILS) {
+    const wait = Math.ceil((f.reset - now) / 1000);
+    return res.status(429).set('Retry-After', String(wait)).json({ error: 'locked', minutes: Math.ceil(wait / 60) });
+  }
+  const got = normWord(req.body?.word);
+  if (!got || !config.entryWords.some((w) => safeEqual(got, w))) {
+    if (!f) entryFails.set(req.ip, (f = { count: 0, reset: now + ENTRY_LOCK_MS }));
+    f.count++;
+    if (f.count >= ENTRY_MAX_FAILS) f.reset = now + ENTRY_LOCK_MS;
+    return res.status(401).json({ error: 'word' });
+  }
+  entryFails.delete(req.ip);
+  res.cookie(ENTRY_COOKIE, makeToken({ e: entryTag, exp: now + 7 * 86400_000 }), cookieOpts(req, 7 * 86400_000));
+  res.json({ ok: true });
+});
+
 app.get('/api/config', (req, res) => {
   // 入口リンク（GitHub Pages）から「ボードが動いているか」を確かめられるように、ここだけ他のサイトからの読み取りを許す
   res.set('Access-Control-Allow-Origin', '*');
@@ -636,6 +693,7 @@ app.get('/api/config', (req, res) => {
     realtime: config.realtime,
     reactions: REACTIONS,
     cheerMax: CHEER_MAX,
+    entry: config.entryWords.length ? { ok: entryOk(req), deleteAt: lastDeleteAt() } : null,
   });
 });
 
@@ -1086,7 +1144,7 @@ app.get('/f/:id/:kind', (req, res) => {
   const kind = req.params.kind;
   // 原本は配らない（表示用とサムネイルだけ）
   if (!m || !['display', 'thumb'].includes(kind) || !m.hasPreview) return res.status(404).end();
-  const left = Math.max(0, Math.floor((m.expiresAt - Date.now()) / 1000));
+  const left = Math.max(0, Math.floor((expOf(m) - Date.now()) / 1000));
   const headers = { 'Cache-Control': `private, max-age=${left}, immutable` };
   res.sendFile(path.join(dirOf(m.id), `${kind}.webp`), { headers });
 });
@@ -1265,12 +1323,15 @@ setInterval(() => {
   for (const [ip, h] of hits) if (h.reset < now) hits.delete(ip);
   for (const [k, p] of deviceLogins) if (p.expiresAt < now) deviceLogins.delete(k);
   for (const [ip, f] of loginFails) if (f.reset < now) loginFails.delete(ip);
+  for (const [ip, f] of entryFails) if (f.reset < now) entryFails.delete(ip);
   for (const [v, p] of online) if (now - p.at > 30 * 60_000) online.delete(v);
 }, 60_000);
 
 app.listen(config.port, () => {
   console.log(`INALCO image board: http://localhost:${config.port}`);
   console.log(`  rooms: ${config.rooms.join(', ')} / TTL: ${config.ttlHours}h / data: ${config.dataDir}`);
+  if (config.entryWords.length) console.log(`  entry passphrase: on (${config.entryWords.length} words)`);
+  if (config.deleteAt) console.log(`  photos deleted at: ${new Date(config.deleteAt).toISOString()}`);
   console.log(`  author login: ${githubLogin ? `GitHub ${githubLogin} flow (@${config.adminGithubUser})` : config.adminPassword ? 'password' : 'disabled'} / realtime: ${config.realtime}`);
   const ri = Object.keys(roomInfo()).length;
   console.log(`  room names and members: ${ri ? `${path.basename(ROOM_INFO_FILE)} (${ri} rooms)` : 'none'}`);
