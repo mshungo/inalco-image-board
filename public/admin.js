@@ -67,7 +67,7 @@ function describe(a) {
     case 'vote': return [a.on ? `${who(a)} が ${idea} に +1` : `${who(a)} が ${idea} の +1 を取り消し`, ''];
     case 'ideaEdit': return [`${who(a)} がアイデアを直した ${idea}`, '✎'];
     case 'ideaDel': return [`${who(a)} がアイデアを消した ${idea}`, ''];
-    case 'edit': return [`${who(a)} が写真の情報を直した`, '✎'];
+    case 'edit': return [a.from ? `${who(a)} が写真をルーム ${a.from} からうつした` : `${who(a)} が写真の情報を直した`, '✎'];
     case 'delete': return [`${who(a)} が写真を消した`, '🗑'];
     case 'clear': return [`${who(a)} がルームの写真を全部消した（${a.n}枚）`, '🗑'];
     default: return [a.type, ''];

@@ -869,6 +869,14 @@ app.patch('/api/images/:id', express.json({ limit: '16kb' }), async (req, res) =
   if (!m) return res.status(404).json({ error: 'not_found' });
   if (!isOwner(req, m) && !adminOf(req)) return res.status(403).json({ error: 'forbidden' });
   const b = req.body || {};
+  const admin = Boolean(adminOf(req));
+  const fromRoom = m.room;
+  // ルームを移すのはオーサーだけ
+  if ('room' in b && admin) {
+    const r = String(b.room || '');
+    if (!config.rooms.includes(r)) return res.status(400).json({ error: 'room' });
+    m.room = r;
+  }
   if ('author' in b) m.author = oneLine(b.author, LIMITS.author);
   if ('caption' in b) m.caption = multiLine(b.caption, LIMITS.caption);
   if ('titleJa' in b || 'titleFr' in b) {
@@ -883,7 +891,8 @@ app.patch('/api/images/:id', express.json({ limit: '16kb' }), async (req, res) =
   m.updatedAt = Date.now();
   await saveMeta(m);
   notifyRoom(m.room);
-  logActivity(req, m, 'edit');
+  if (fromRoom !== m.room) notifyRoom(fromRoom);
+  logActivity(req, m, 'edit', fromRoom !== m.room ? { from: fromRoom } : {});
   res.json({ image: publicMeta(m, voterOf(req)) });
 });
 
@@ -952,6 +961,8 @@ app.patch('/api/images/:id/ideas/:idea', express.json({ limit: '8kb' }), async (
   if (!ja && !fr) return res.status(400).json({ error: 'empty' });
   x.ja = ja;
   x.fr = fr;
+  // アイデアを出した人の名前を直すのはオーサーだけ
+  if (adminOf(req) && 'by' in (req.body || {})) x.by = oneLine(req.body.by, LIMITS.author);
   logActivity(req, m, 'ideaEdit', { idea: { ja, fr } });
   m.updatedAt = Date.now();
   await saveMeta(m);

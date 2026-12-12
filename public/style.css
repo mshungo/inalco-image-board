@@ -897,6 +897,7 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; background: var(--ma
 .idea-edit { display: grid; gap: 6px; min-width: 0; }
 .idea-edit input { width: 100%; min-width: 0; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .idea-edit input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.idea-edit .idea-by-input { font-size: 13px; color: var(--muted); }
 .idea-edit-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .idea-del { min-width: 30px; min-height: 30px; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 13px; }
 .idea-del:hover { color: var(--text); }
@@ -1065,6 +1066,8 @@ div.framed { width: 80%; height: auto; aspect-ratio: 4 / 3; background: var(--ma
   font-size: 16px; /* iOS のズームを防ぐ */
 }
 .pv-fields input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.pv-fields select { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font-size: 16px; }
+.pv-fields select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .pv-fields textarea {
   width: 100%;
   min-height: 96px;
