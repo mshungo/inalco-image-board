@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>管理画面 — INALCO 交流会 画像ボード</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+  <!-- オーサーだけが見られる管理画面。各ルームの写真・反応・いる人と、すべての動きをリアルタイムで見る -->
+  <header class="a-top">
+    <div class="a-brand">
+      <span class="a-mark" aria-hidden="true">日仏</span>
+      <div>
+        <h1>管理画面</h1>
+        <p class="a-sub">INALCO 交流会 画像ボード</p>
+      </div>
+    </div>
+    <div class="a-clock">
+      <time id="aNow" class="a-now"></time>
+      <span class="a-since">開いてから <b id="aSince"></b><button type="button" id="aReset" class="a-reset" title="ゼロにもどす">↺</button></span>
+    </div>
+    <div class="a-status">
+      <span id="aLive" class="a-live">接続中…</span>
+      <a class="a-link" href="/" target="_blank" rel="noopener">ボードを開く ↗</a>
+    </div>
+  </header>
+
+  <!-- ログインしていないとき -->
+  <main id="aLogin" class="a-login" hidden>
+    <h2>オーサーとしてログインしてください</h2>
+    <p>この画面はオーサーだけが見られます。ボードのいちばん下の「オーサーとしてログイン」からログインしてから、この画面を開き直してください。</p>
+    <p><a class="a-btn" href="/">ボードを開く</a></p>
+  </main>
+
+  <main id="aMain" class="a-main" hidden>
+    <!-- 全体の数 -->
+    <section id="aTotals" class="a-totals" aria-label="全体"></section>
+    <div class="a-grid">
+      <!-- ルームごと -->
+      <div id="aRooms" class="a-rooms"></div>
+      <!-- すべての動き -->
+      <aside class="a-feed">
+        <div class="a-feed-head">
+          <h2>動き</h2>
+          <div id="aFilter" class="a-filter" role="group" aria-label="ルームでしぼる"></div>
+        </div>
+        <ol id="aFeedList" class="a-feed-list"></ol>
+      </aside>
+    </div>
+  </main>
+
+  <script src="/admin.js" type="module"></script>
+</body>
+</html>

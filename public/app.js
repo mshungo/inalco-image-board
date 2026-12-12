@@ -107,6 +107,7 @@ const I18N = {
   oneLangMany: (n) => [`かりのタイトルが日本語かフランス語のどちらかだけの写真が${n}枚あります。このままでいいですか？`, `${n} photo(s) n’ont un titre provisoire que dans une seule langue. Continuer quand même ?`],
   // 時計の下: ページを開いてからの時間
   openedFor: ['開いてから', 'page ouverte depuis'],
+  adminLink: ['管理画面', 'Tableau de bord'],
   // コメントや質問はボードではなく Zoom で
   zoomNote: ['コメントや質問をしたければ、Zoom上で発言をしましょう！', 'Pour un commentaire ou une question, prenez la parole sur Zoom !'],
   confirmDelIdea: ['このアイデアを消しますか？', 'Retirer cette proposition ?'],
@@ -240,8 +241,10 @@ function toast(msg) {
   toastTimer = setTimeout(() => box.classList.remove('show'), 3200);
 }
 
-async function api(url, opts) {
+async function api(url, opts = {}) {
   let res;
+  const name = myName();
+  if (name) opts = { ...opts, headers: { ...(opts.headers || {}), 'X-Name': encodeURIComponent(name) } };
   try {
     res = await fetch(url, opts);
   } catch {
@@ -278,6 +281,7 @@ function renderAuthor() {
   $('#authorBadge').hidden = !me.admin;
   if (me.admin) bi($('#authorBadge'), 'authorBadge', me.login);
   $('#logoutBtn').hidden = !me.admin;
+  $('#adminLink').hidden = !me.admin;
   $('#loginBtn').hidden = me.admin || !c || (!c.githubLogin && !c.passwordLogin);
 }
 
@@ -1295,6 +1299,7 @@ function uploadOne(item) {
     fd.append('file', item.file, item.file.name);
     xhr.open('POST', `/api/rooms/${encodeURIComponent(state.room)}/upload`);
     xhr.setRequestHeader('X-Voter', state.voter); // 自分の写真にイイネできないようにするため
+    if (myName()) xhr.setRequestHeader('X-Name', encodeURIComponent(myName()));
     const pw = $('#pwInput').value;
     if (pw) xhr.setRequestHeader('X-Upload-Password', encodeURIComponent(pw));
     bi(item.status, 'uploading', 0);
@@ -1483,6 +1488,8 @@ function showViewer(id) {
 
 function renderPanel(m) {
   $('#vName').textContent = titleText(m) || t('untitled');
+  const order = [...state.images].sort((a, b) => a.createdAt - b.createdAt);
+  $('#vNo').textContent = `No. ${order.findIndex((x) => x.id === m.id) + 1}`;
   // 作品プレート
   $('#vPlaque').replaceChildren(plaqueTitle(m, el('p', 'p-title')));
   $('#vAuthor').textContent = authorLabel(m.author);
@@ -1781,7 +1788,7 @@ function listen() {
     timer = setTimeout(loadImages, 300);
   };
   if (state.config.realtime === 'sse' && 'EventSource' in window) {
-    const es = new EventSource(`/api/rooms/${encodeURIComponent(state.room)}/events`);
+    const es = new EventSource(`/api/rooms/${encodeURIComponent(state.room)}/events?v=${encodeURIComponent(state.voter)}&n=${encodeURIComponent(myName())}`);
     const alive = () => (lastSse = Date.now());
     es.addEventListener('hello', alive);
     es.addEventListener('ping', alive);
@@ -1856,7 +1863,12 @@ $('#meBtn').addEventListener('click', askName);
 
 // ------------------------------------------------------------ 起動
 // ------------------------------------------------------------ 時計（現在時刻と、ページを開いてからの時間）
-const OPENED_AT = Date.now();
+const OPENED_KEY = 'inalco.openedAt';
+let OPENED_AT = Number(sessionStorage.getItem(OPENED_KEY)) || 0;
+if (!OPENED_AT || OPENED_AT > Date.now()) {
+  OPENED_AT = Date.now();
+  sessionStorage.setItem(OPENED_KEY, String(OPENED_AT));
+}
 const two = (n) => String(n).padStart(2, '0');
 function paintClock() {
   const d = new Date();
@@ -1870,6 +1882,13 @@ function paintClock() {
 }
 function startClock() {
   for (const n of document.querySelectorAll('[data-i18n="openedFor"]')) bi(n, 'openedFor');
+  for (const b of document.querySelectorAll('[data-clock-reset]')) {
+    b.addEventListener('click', () => {
+      OPENED_AT = Date.now();
+      sessionStorage.setItem(OPENED_KEY, String(OPENED_AT));
+      paintClock();
+    });
+  }
   paintClock();
   setInterval(paintClock, 250); // 秒の変わり目からずれないように細かく見る（変わったときだけ書き換える）
 }

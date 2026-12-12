@@ -158,6 +158,17 @@ function voterOf(req) {
   return /^[A-Za-z0-9_-]{16,64}$/.test(v) ? sha256(`voter:${v}`).toString('hex').slice(0, 32) : null;
 }
 
+// 画面に入れた名前（下の名前）。X-Name ヘッダーで届く。管理画面の「誰が」に使うだけ
+function nameOf(req) {
+  let n = String(req.get('x-name') || req.query?.n || '');
+  try {
+    n = decodeURIComponent(n);
+  } catch {
+    n = '';
+  }
+  return oneLine(n, LIMITS.author);
+}
+
 // 同じ画像の meta.json への書き込みが重ならないよう順番に行う
 const metaWrites = new Map();
 function saveMeta(m) {
@@ -478,6 +489,62 @@ function notifyCheer(m) {
   for (const res of listeners.get(m.room) || []) res.write(`event: cheer\ndata: ${data}\n\n`);
 }
 
+// ---------------------------------------------------------------- 管理画面用: 活動の記録と、各ルームにいる人
+// 記録はメモリの中だけ（再起動で消える）。オーサーだけが /admin で見られる
+const ACTIVITY_MAX = 600;
+const activity = []; // [{ key, seq, at, room, id, title, type, who, voter, ...詳細 }]
+let activitySeq = 0;
+const titleOf = (m) => {
+  const top = topIdea(m.ideas || []);
+  return { ja: top?.ja || '', fr: top?.fr || '' };
+};
+function logActivity(req, m, type, extra = {}) {
+  const now = Date.now();
+  const voter = req ? voterOf(req) : null;
+  const who = (req && nameOf(req)) || extra.who || '';
+  // 連打は 20 秒以内の同じ人・同じ写真の分を 1 行にまとめる
+  if (type === 'cheer') {
+    for (let i = activity.length - 1; i >= 0 && now - activity[i].at < 20_000; i--) {
+      const a = activity[i];
+      if (a.type === 'cheer' && a.id === m.id && a.voter === voter) {
+        a.n += extra.n;
+        a.at = now;
+        a.seq = ++activitySeq;
+        return;
+      }
+    }
+  }
+  const seq = ++activitySeq;
+  activity.push({ key: seq, seq, at: now, room: m.room, id: m.id, title: titleOf(m), type, voter, ...extra, who });
+  if (activity.length > ACTIVITY_MAX) activity.splice(0, activity.length - ACTIVITY_MAX);
+}
+
+// 各ルームを見ている人: 一覧の読み込み（4 秒ごと）や SSE の接続で「いる」とみなす。25 秒来なければいない
+const PRESENT_MS = 25_000;
+const presence = new Map(); // room -> Map(voter -> { name, at, since })
+function markSeen(room, voter, name) {
+  if (!voter) return;
+  if (!presence.has(room)) presence.set(room, new Map());
+  const now = Date.now();
+  const p = presence.get(room).get(voter);
+  if (p && now - p.at < 5 * 60_000) {
+    p.at = now;
+    if (name) p.name = name;
+    return;
+  }
+  presence.get(room).set(voter, { name: name || p?.name || '', at: now, since: p && now - p.at < PRESENT_MS ? p.since : now });
+  // しばらくいなかった人が来たときだけ「入室」を記録する（画面を切り替えるたびに出ないように）
+  const seq = ++activitySeq;
+  activity.push({ key: seq, seq, at: now, room, id: null, title: null, type: 'join', voter, who: name || '' });
+  if (activity.length > ACTIVITY_MAX) activity.splice(0, activity.length - ACTIVITY_MAX);
+}
+function peopleIn(room) {
+  const now = Date.now();
+  const out = [];
+  for (const p of (presence.get(room) || new Map()).values()) if (now - p.at < PRESENT_MS) out.push({ name: p.name, since: p.since });
+  return out.sort((a, b) => a.since - b.since);
+}
+
 // ---------------------------------------------------------------- アクセス制限
 const hits = new Map();
 function rateOk(key, limit = config.maxFilesPerHour) {
@@ -559,6 +626,7 @@ app.get('/api/rooms', (req, res) => {
 
 app.get('/api/rooms/:room/images', roomParam, (req, res) => {
   const voter = voterOf(req);
+  markSeen(req.params.room, voter, nameOf(req));
   const list = [...images.values()]
     .filter((m) => m.room === req.params.room && isLive(m))
     .sort((a, b) => b.createdAt - a.createdAt)
@@ -574,7 +642,14 @@ app.get('/api/rooms/:room/events', roomParam, (req, res) => {
   const room = req.params.room;
   if (!listeners.has(room)) listeners.set(room, new Set());
   listeners.get(room).add(res);
-  const ping = setInterval(() => res.write('event: ping\ndata: {}\n\n'), 15_000);
+  const v = String(req.query.v || '');
+  const voter = /^[A-Za-z0-9_-]{16,64}$/.test(v) ? sha256(`voter:${v}`).toString('hex').slice(0, 32) : null;
+  const name = nameOf(req);
+  markSeen(room, voter, name);
+  const ping = setInterval(() => {
+    res.write('event: ping\ndata: {}\n\n');
+    markSeen(room, voter, name);
+  }, 15_000);
   req.on('close', () => {
     clearInterval(ping);
     listeners.get(room).delete(res);
@@ -608,6 +683,8 @@ app.post('/api/rooms/:room/upload', roomParam, checkUploadPassword, (req, res) =
         voter: voterOf(req),
       };
       const result = await processLimit(() => processFile(f, req.params.room, info));
+      const m = images.get(result.id);
+      if (m) logActivity(req, m, 'upload', { who: info.author });
       res.status(201).json(result);
     } catch (e) {
       if (!e.expose) console.error('upload failed:', e);
@@ -645,6 +722,7 @@ app.post('/api/images/:id/like', express.json({ limit: '1kb' }), async (req, res
   if (changed) {
     await saveMeta(m);
     notifyLike(m);
+    logActivity(req, m, 'like', { on: want });
   }
   res.json({ likes: m.voters.length, liked: m.voters.includes(voter) });
 });
@@ -673,6 +751,7 @@ app.post('/api/images/:id/react', express.json({ limit: '1kb' }), async (req, re
   if (changed) {
     await saveMeta(m);
     notifyReact(m);
+    logActivity(req, m, 'react', { emoji, on: want });
   }
   res.json(reactionInfo(m.reactions, voter));
 });
@@ -691,6 +770,7 @@ app.post('/api/images/:id/cheer', express.json({ limit: '1kb' }), async (req, re
     m.cheers[voter] = mine + add;
     await saveMeta(m);
     notifyCheer(m);
+    logActivity(req, m, 'cheer', { n: add });
   }
   res.json({ cheers: cheerTotal(m.cheers), myCheers: m.cheers[voter] || 0 });
 });
@@ -704,6 +784,7 @@ app.delete('/api/rooms/:room/images', roomParam, async (req, res) => {
     await fs.rm(dirOf(id), { recursive: true, force: true });
   }
   notifyRoom(req.params.room);
+  logActivity(req, { room: req.params.room, id: null, ideas: [] }, 'clear', { n: ids.length, who: 'オーサー' });
   res.json({ deleted: ids.length });
 });
 
@@ -712,6 +793,7 @@ app.delete('/api/images/:id', async (req, res) => {
   const m = getLive(req.params.id);
   if (!m) return res.status(404).json({ error: 'not_found' });
   if (!isOwner(req, m) && !adminOf(req)) return res.status(403).json({ error: 'forbidden' });
+  logActivity(req, m, 'delete', adminOf(req) && !isOwner(req, m) ? { who: 'オーサー' } : {});
   await removeImage(m.id);
   res.status(204).end();
 });
@@ -736,6 +818,7 @@ app.patch('/api/images/:id', express.json({ limit: '16kb' }), async (req, res) =
   m.updatedAt = Date.now();
   await saveMeta(m);
   notifyRoom(m.room);
+  logActivity(req, m, 'edit');
   res.json({ image: publicMeta(m, voterOf(req)) });
 });
 
@@ -752,10 +835,14 @@ app.post('/api/images/:id/ideas', express.json({ limit: '8kb' }), async (req, re
   if (!ja && !fr) return res.status(400).json({ error: 'empty' });
   const same = m.ideas.find((x) => x.ja === ja && x.fr === fr);
   if (same) {
-    if (same.byVoter !== voter && !same.voters.includes(voter)) same.voters.push(voter);
+    if (same.byVoter !== voter && !same.voters.includes(voter)) {
+      same.voters.push(voter);
+      logActivity(req, m, 'vote', { idea: { ja, fr }, on: true });
+    }
   } else {
     if (m.ideas.length >= IDEA_MAX) return res.status(409).json({ error: 'ideas_full' });
     m.ideas.push({ id: newIdeaId(), ja, fr, by: oneLine(b.name, LIMITS.author), at: Date.now(), byVoter: voter, voters: [] });
+    logActivity(req, m, 'idea', { idea: { ja, fr } });
   }
   m.updatedAt = Date.now();
   await saveMeta(m);
@@ -778,6 +865,7 @@ app.post('/api/images/:id/ideas/:idea/vote', express.json({ limit: '1kb' }), asy
   if (want && i === -1 && x.voters.length < 20000) x.voters.push(voter);
   else if (!want && i !== -1) x.voters.splice(i, 1);
   else return res.json({ image: publicMeta(m, voter) });
+  logActivity(req, m, 'vote', { idea: { ja: x.ja, fr: x.fr }, on: want });
   m.updatedAt = Date.now();
   await saveMeta(m);
   notifyRoom(m.room);
@@ -799,6 +887,7 @@ app.patch('/api/images/:id/ideas/:idea', express.json({ limit: '8kb' }), async (
   if (!ja && !fr) return res.status(400).json({ error: 'empty' });
   x.ja = ja;
   x.fr = fr;
+  logActivity(req, m, 'ideaEdit', { idea: { ja, fr } });
   m.updatedAt = Date.now();
   await saveMeta(m);
   notifyRoom(m.room);
@@ -816,10 +905,37 @@ app.delete('/api/images/:id/ideas/:idea', async (req, res) => {
   const ok = (voter && x.byVoter === voter) || adminOf(req) || (x.initial && isOwner(req, m));
   if (!ok) return res.status(403).json({ error: 'forbidden' });
   m.ideas.splice(i, 1);
+  logActivity(req, m, 'ideaDel', { idea: { ja: x.ja, fr: x.fr } });
   m.updatedAt = Date.now();
   await saveMeta(m);
   notifyRoom(m.room);
   res.json({ image: publicMeta(m, voter) });
+});
+
+// ---------------------------------------------------------------- 管理画面（オーサーだけ）
+// 各ルームの写真・数・いる人と、活動の記録。画面は 2 秒ごとに ?since=前に受け取った番号 で取りに来る
+app.get('/admin', (req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(__dirname, 'public', 'admin.html')));
+app.get('/api/admin/overview', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!adminOf(req)) return res.status(403).json({ error: 'forbidden' });
+  const since = Math.max(0, Number(req.query.since) || 0);
+  const rooms = config.rooms.map((id) => ({
+    id,
+    people: peopleIn(id),
+    images: [...images.values()]
+      .filter((m) => m.room === id && isLive(m))
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((m) => {
+        const p = publicMeta(m);
+        return {
+          id: p.id, author: p.author, caption: p.caption, createdAt: p.createdAt, hasPreview: p.hasPreview,
+          titleJa: p.titleJa, titleFr: p.titleFr, likes: p.likes, cheers: p.cheers, reactions: p.reactions,
+          ideas: p.ideas.length, votes: p.ideas.reduce((a, x) => a + x.votes, 0),
+        };
+      }),
+  }));
+  const fresh = activity.filter((a) => a.seq > since).slice(-300).map(({ voter, ...a }) => a);
+  res.json({ now: Date.now(), seq: activitySeq, rooms, activity: fresh, realtime: config.realtime });
 });
 
 app.get('/f/:id/:kind', (req, res) => {

@@ -21,7 +21,7 @@
     <!-- 現在時刻と、ページを開いてからの時間（いつも上に見える） -->
     <div class="clock" aria-label="今の時間 / Heure actuelle">
       <time class="clock-now" data-clock-now></time>
-      <span class="clock-since"><span data-i18n="openedFor"></span> <span class="clock-v" data-clock-since></span></span>
+      <span class="clock-since"><span data-i18n="openedFor"></span> <span class="clock-v" data-clock-since></span><button type="button" class="clock-reset" data-clock-reset aria-label="ゼロにもどす / Remettre à zéro" title="ゼロにもどす / Remettre à zéro">↺</button></span>
     </div>
     <!-- 自分の名前（押すと変えられる） -->
     <button type="button" id="meBtn" class="me" hidden></button>
@@ -73,6 +73,7 @@
     <span id="ttlNote"></span>
     <span class="author-area">
       <span id="authorBadge" class="badge" hidden></span>
+      <a id="adminLink" class="link" href="/admin" data-i18n="adminLink" hidden></a>
       <button type="button" id="loginBtn" class="link" data-i18n="authorLogin" hidden></button>
       <button type="button" id="logoutBtn" class="link" data-i18n="logout" hidden></button>
     </span>
@@ -84,15 +85,9 @@
       <span id="vName" class="v-name"></span>
       <div class="clock dark" aria-label="今の時間 / Heure actuelle">
         <time class="clock-now" data-clock-now></time>
-        <span class="clock-since"><span data-i18n="openedFor"></span> <span class="clock-v" data-clock-since></span></span>
+        <span class="clock-since"><span data-i18n="openedFor"></span> <span class="clock-v" data-clock-since></span><button type="button" class="clock-reset" data-clock-reset aria-label="ゼロにもどす / Remettre à zéro" title="ゼロにもどす / Remettre à zéro">↺</button></span>
       </div>
       <div class="v-actions">
-        <button type="button" id="vLike" class="like">
-          <svg class="like-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-          <span class="like-n">0</span>
-        </button>
-        <button type="button" id="vCheer" class="cheer"><span class="cheer-e">🎉</span><span class="cheer-n">0</span></button>
-        <span id="vReacts" class="reacts"></span>
         <button type="button" id="vCopy" class="btn" data-i18n="copy"></button>
         <button type="button" id="vDelete" class="btn danger" data-i18n="del" hidden></button>
         <button type="button" id="vClose" class="btn icon" aria-label="閉じる / Fermer">✕</button>
@@ -104,13 +99,23 @@
         <img id="vImg" alt="">
         <div id="vPh" class="ph big" hidden></div>
         <button type="button" id="vNext" class="nav next" aria-label="次へ / Suivant">›</button>
+        <!-- イイネ・連打・絵文字は写真のそばに（ライブ配信のように右下にたてに並べる） -->
+        <div class="v-side">
+          <span id="vReacts" class="reacts"></span>
+          <button type="button" id="vCheer" class="cheer"><span class="cheer-e">🎉</span><span class="cheer-n">0</span></button>
+          <button type="button" id="vLike" class="like">
+            <svg class="like-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+            <span class="like-n">0</span>
+          </button>
+        </div>
       </div>
       <aside class="v-panel">
         <!-- 解説プレート: タイトル（票がいちばん多い案）、撮った人、キャプション（投稿した人が書く） -->
         <div class="cartel">
-          <p id="vWhen" class="v-when"></p>
+          <p id="vNo" class="v-no"></p>
           <div id="vPlaque" class="plaque big"></div>
           <p id="vAuthor" class="v-author"></p>
+          <p id="vWhen" class="v-when"></p>
           <p id="vCaption" class="v-caption" hidden></p>
           <div class="v-head" hidden>
             <button type="button" id="vEdit" class="link" data-i18n="edit" hidden></button>
