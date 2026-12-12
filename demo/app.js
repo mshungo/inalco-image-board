@@ -99,6 +99,11 @@ const I18N = {
   entryBad: ['ちがいます。もう一度入れてください', 'Ce n’est pas le bon mot de passe. Réessayez.'],
   entryLocked: (m) => [`まちがいが多いので、${m}分ほど待ってください`, `Trop d’essais. Réessayez dans ${m} min environ.`],
   entryNet: ['つながりません。少し待ってから、もう一度押してください', 'Connexion impossible. Réessayez dans un instant.'],
+  goneTitle: ['写真は削除しました', 'Les photos ont été supprimées'],
+  goneText: [
+    '安全上の理由から、プライバシー保護のため、写真はすべて削除しました',
+    'Pour des raisons de sécurité et afin de protéger la vie privée, toutes les photos ont été supprimées.',
+  ],
   // 名前: はじめに聞く（下の名前をアルファベットで。呼びやすいように）
   nameTitle: ['名前を教えてください', 'Comment vous appelez-vous ?'],
   nameHelp: ['下の名前をアルファベットで（例: Hanako, Léa）', 'Votre prénom en lettres latines (ex. : Hanako, Léa)'],
@@ -285,6 +290,7 @@ async function api(url, opts = {}) {
     data = await res.json();
   } catch {}
   if (res.status === 401 && data?.error === 'entry' && !url.startsWith('/api/entry')) askEntry().then(() => location.reload());
+  if (res.status === 410 && data?.error === 'deleted') showGone();
   return { ok: res.ok, status: res.status, data };
 }
 
@@ -2231,6 +2237,16 @@ function askEntry() {
   return entryWait;
 }
 
+// 時間が来て写真を消したあと: パスワードの欄は出さず、消したことだけを伝える（閉じられない）
+function showGone() {
+  const d = $('#goneDlg');
+  if (d.open) return;
+  for (const x of document.querySelectorAll('dialog[open]')) x.close();
+  for (const n of d.querySelectorAll('[data-i18n]')) bi(n, n.dataset.i18n);
+  d.addEventListener('cancel', (e) => e.preventDefault());
+  d.showModal();
+}
+
 // ------------------------------------------------------------ 名前（はじめに聞く。下の名前をアルファベットで）
 const nameDlg = $('#nameDlg');
 function renderMe() {
@@ -2384,6 +2400,7 @@ async function main() {
   startClock();
   // サーバーにつながるまで数秒おきに再試行
   while (!(state.config = (await api('/api/config')).data)) await sleep(3000);
+  if (state.config.entry?.deleted) return showGone();
   if (state.config.entry && !state.config.entry.ok) await askEntry();
   await loadMe();
   $('#pwField').hidden = !state.config.uploadPasswordRequired;

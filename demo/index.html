@@ -192,6 +192,12 @@
     </form>
   </dialog>
 
+  <!-- 時間が来て写真を消したあと（パスワードの欄はない） -->
+  <dialog id="goneDlg" class="dlg entry-dlg" aria-labelledby="goneTitle">
+    <h2 id="goneTitle" class="bi-block" data-i18n="goneTitle"></h2>
+    <p class="entry-left bi-block" data-i18n="goneText"></p>
+  </dialog>
+
   <!-- はじめに名前を聞く（下の名前をアルファベットで。呼びやすいように） -->
   <dialog id="nameDlg" class="dlg" aria-labelledby="nameTitle">
     <form id="nameForm" method="dialog">
@@ -230,6 +236,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="/inalco-image-board/demo/demo-backend.js?v=950e7dc88a"></script>
-  <script src="/inalco-image-board/demo/app.js?v=cf5d4cf6d5" type="module"></script>
+  <script src="/inalco-image-board/demo/app.js?v=c53c5220f6" type="module"></script>
 </body>
 </html>
