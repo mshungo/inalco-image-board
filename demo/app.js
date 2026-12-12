@@ -1520,19 +1520,27 @@ function fitWork() {
   };
   const roomy = stage.clientWidth >= 760; // 額縁の左右に、ボタンと矢印の場所をとる
   stage.classList.toggle('roomy', roomy);
-  work.classList.toggle('tight', !roomy);
   const stageW = stage.clientWidth - px(stage, 'paddingLeft', 'paddingRight');
   const stageH = stage.clientHeight - px(stage, 'paddingTop', 'paddingBottom');
-  // 額縁の大きさ → ラベルの幅 → ラベルの高さ → 額縁の大きさ… と、落ち着くまで（多くて 4 回）計算し直す
+  const navW = HOVER.matches ? 46 : 0; // 「前へ・次へ」の矢印の場所（スマホでは出ない）
+  // ボタンや矢印は、写真には重ねない。額縁の右に場所がなければ、額縁の下に横一列で並べる
+  let row = false;
+  let rowH = 0;
   let extra = 0;
-  for (let pass = 0; pass < 4; pass++) {
+  // 額縁の大きさ → ラベルの幅 → ラベルの高さ → 額縁の大きさ… と、落ち着くまで（多くて 5 回）計算し直す
+  for (let pass = 0; pass < 5; pass++) {
     const usedCartelH = cartel.offsetHeight;
+    const usedRowH = rowH;
+    work.classList.toggle('row', row);
     hang.style.paddingRight = roomy && extra ? `${104 + extra}px` : '';
     const availW = Math.max(120, stageW - px(hang, 'paddingLeft', 'paddingRight'));
+    // 額縁の下のボタンの列。スマホ（壁やページがスクロールする）では 1 行分だけ空ける（2 行目からはスクロールで）
+    const scrolls = STACKED.matches || SHORT.matches;
+    const below = row ? (scrolls ? Math.min(rowH, 66) : rowH) + 10 : 0;
     let availH;
-    if (STACKED.matches) availH = $('.v-body').clientHeight * 0.64; // 下のラベルとアイデアはスクロールで
-    else if (SHORT.matches) availH = stageH - 40; // ラベルの頭が少し見えるように
-    else availH = stageH - usedCartelH - px(hang, 'rowGap');
+    if (STACKED.matches) availH = $('.v-body').clientHeight * 0.64 - below; // 下のラベルとアイデアはスクロールで
+    else if (SHORT.matches) availH = stageH - 40 - below; // ラベルの頭が少し見えるように
+    else availH = stageH - usedCartelH - px(hang, 'rowGap') - below;
     availH = Math.max(140, availH);
     let w;
     let h;
@@ -1553,23 +1561,35 @@ function fitWork() {
     // ラベルの幅は額縁に合わせる（せますぎず、広すぎず）。スマホのたて向きは画面いっぱい
     const cw = STACKED.matches ? 0 : Math.round(Math.min(Math.max(w, 440), 620, availW));
     cartel.style.width = cw ? `${cw}px` : '';
-    // 幅があれば、キャプションを右の列に置いて、ラベルを低くする（そのぶん写真を大きく）
+    // 幅があれば、解説を右の列に置いて、ラベルを低くする（そのぶん写真を大きく）
     cartel.classList.toggle('wide', hasCaption && (cw || cartel.clientWidth) >= 420);
-    // せまい画面でも、額縁の右があいていれば、ボタンは額縁の外に。あいていなければ写真の右下に重ねる
-    const over = !roomy && (stageW - w) / 2 < 66;
-    work.classList.toggle('over', over);
-    // ボタンの列の高さ: 外にあるときは壁の上の端まで。写真に重ねるときは写真の中（矢印が出るときは、その下）
-    const top = work.getBoundingClientRect().top - stage.getBoundingClientRect().top;
-    const max = !over ? top + h - 10 : HOVER.matches ? h / 2 - 46 : h - 16;
-    side.style.maxHeight = `${Math.max(132, Math.round(max))}px`;
-    // ボタンの列の幅（2 列以上になることがある）。「次へ」の矢印は、その外に置く
-    const box = side.getBoundingClientRect();
-    let sideW = 50;
-    for (const c of side.querySelectorAll('button')) sideW = Math.max(sideW, Math.round(c.getBoundingClientRect().right - box.left));
-    work.style.setProperty('--side-w', `${sideW}px`);
-    const needExtra = roomy && !extra && sideW > 54;
-    if (needExtra) extra = sideW - 50;
-    if (!needExtra && Math.abs(cartel.offsetHeight - usedCartelH) < 2) break;
+    let changed = false;
+    if (row) {
+      // 額縁の下に横一列。せまい写真でも、列は 560px までは広げて、なるべく 1 行に収める
+      const rw = Math.round(Math.min(stageW, Math.max(w, 560)));
+      work.style.setProperty('--row-w', `${rw}px`);
+      side.style.maxHeight = '';
+      rowH = side.offsetHeight;
+      work.style.setProperty('--row-h', `${rowH}px`);
+      work.style.marginBottom = `${rowH + 10}px`;
+    } else {
+      work.style.marginBottom = '';
+      // 額縁の右にたてに並べる。列の高さは、壁の上の端から額縁の下の端まで（入りきらなければ、となりの列へ）
+      const top = work.getBoundingClientRect().top - stage.getBoundingClientRect().top;
+      side.style.maxHeight = `${Math.max(132, Math.round(top + h - 10))}px`;
+      const box = side.getBoundingClientRect();
+      let sideW = 50;
+      for (const c of side.querySelectorAll('button')) sideW = Math.max(sideW, Math.round(c.getBoundingClientRect().right - box.left));
+      work.style.setProperty('--side-w', `${sideW}px`);
+      if (roomy && !extra && sideW > 54) {
+        extra = sideW - 50; // 列が 2 列以上なら、右の場所を広げる
+        changed = true;
+      } else if (!roomy && (stageW - w) / 2 < 12 + sideW + navW + 4) {
+        row = true; // 額縁の右にボタンと矢印の場所がない
+        changed = true;
+      }
+    }
+    if (!changed && Math.abs(cartel.offsetHeight - usedCartelH) < 2 && Math.abs(rowH - usedRowH) < 2) break;
   }
 }
 if ('ResizeObserver' in window) {
