@@ -2166,8 +2166,15 @@ $('#nameForm').addEventListener('submit', (e) => {
   setMyName(n);
   renderMe();
   nameDlg.close();
+  hello();
   if (before && before !== n) renameMine(n);
 });
+
+// 「ここにいます」を送る（管理画面の「いまつないでいる人」に出る）。ルームでは写真の読み込みが同じ役目をする
+function hello() {
+  const q = state.room ? `?room=${encodeURIComponent(state.room)}` : '';
+  api(`/api/hello${q}`, { method: 'POST', headers: { 'X-Voter': state.voter } });
+}
 
 // 名前を変えたら、この端末でアップロードした写真と、出したアイデアの名前も変える
 async function renameMine(n) {
@@ -2229,6 +2236,8 @@ async function main() {
     await loadLobby();
     if (room) toast(t('noRoom'));
     setInterval(loadLobby, 30_000);
+    hello();
+    setInterval(hello, 15_000);
     return;
   }
 
