@@ -6,6 +6,7 @@
 // 画面は public/ の本番と同じもの。サーバーの代わりに demo/demo-backend.js がブラウザの中で動く。
 // 公開には GitHub CLI（gh）と、.env の ENTRANCE_REPO（setup-entrance で設定済み）を使う。
 import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -32,13 +33,15 @@ export async function build(base) {
   fs.copyFileSync(path.join(ROOT, 'demo', 'demo-backend.js'), path.join(OUT, 'demo-backend.js'));
 
   let html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+  // GitHub Pages は JS/CSS を10分ほどキャッシュする。新しいページと古い JS が混ざらないよう、中身ごとに URL を変える
+  const v = (f) => crypto.createHash('sha256').update(fs.readFileSync(path.join(OUT, f))).digest('hex').slice(0, 10);
   const swaps = [
     [/<html lang="ja">/, `<html lang="ja" data-base="${base}">`],
     [/<link rel="icon" href="\/favicon\.svg"/, `<meta name="robots" content="noindex">\n  <link rel="icon" href="${base}/favicon.svg"`],
-    [/href="\/style\.css"/, `href="${base}/style.css"`],
+    [/href="\/style\.css"/, `href="${base}/style.css?v=${v('style.css')}"`],
     [/<a class="brand" href="\/">/, `<a class="brand" href="${base}/">`],
     [/<a class="back" href="\/">/, `<a class="back" href="${base}/">`],
-    [/<script src="\/app\.js" type="module"><\/script>/, `<script src="${base}/demo-backend.js"></script>\n  <script src="${base}/app.js" type="module"></script>`],
+    [/<script src="\/app\.js" type="module"><\/script>/, `<script src="${base}/demo-backend.js?v=${v('demo-backend.js')}"></script>\n  <script src="${base}/app.js?v=${v('app.js')}" type="module"></script>`],
   ];
   for (const [re, to] of swaps) {
     if (!re.test(html)) throw new Error(`public/index.html に ${re} が見つかりません（デモの組み立て方を直してください）`);
