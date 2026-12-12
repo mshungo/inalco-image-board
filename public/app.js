@@ -1508,6 +1508,8 @@ function fitWork() {
   const work = $('#vWork');
   const img = $('#vImg');
   const side = $('.v-side');
+  const cartel = $('#vCartel');
+  const hasCaption = !$('#vCaption').hidden;
   const px = (node, ...keys) => {
     const cs = getComputedStyle(node);
     return keys.reduce((a, k) => a + (parseFloat(cs[k]) || 0), 0);
@@ -1517,15 +1519,16 @@ function fitWork() {
   work.classList.toggle('tight', !roomy);
   const stageW = stage.clientWidth - px(stage, 'paddingLeft', 'paddingRight');
   const stageH = stage.clientHeight - px(stage, 'paddingTop', 'paddingBottom');
-  // ボタンの列が 2 列以上になったら、その分だけ右の場所を広げて、もう一度だけ計算する
+  // 額縁の大きさ → ラベルの幅 → ラベルの高さ → 額縁の大きさ… と、落ち着くまで（多くて 4 回）計算し直す
   let extra = 0;
-  for (let pass = 0; pass < 2; pass++) {
+  for (let pass = 0; pass < 4; pass++) {
+    const usedCartelH = cartel.offsetHeight;
     hang.style.paddingRight = roomy && extra ? `${104 + extra}px` : '';
     const availW = Math.max(120, stageW - px(hang, 'paddingLeft', 'paddingRight'));
     let availH;
-    if (STACKED.matches) availH = $('.v-body').clientHeight * 0.52;
+    if (STACKED.matches) availH = $('.v-body').clientHeight * 0.64; // 下のラベルとアイデアはスクロールで
     else if (SHORT.matches) availH = stageH - 40; // ラベルの頭が少し見えるように
-    else availH = stageH - $('#vCartel').offsetHeight - px(hang, 'rowGap');
+    else availH = stageH - usedCartelH - px(hang, 'rowGap');
     availH = Math.max(140, availH);
     let w;
     let h;
@@ -1534,7 +1537,8 @@ function fitWork() {
       const fy = px(img, 'borderTopWidth', 'borderBottomWidth', 'paddingTop', 'paddingBottom');
       const nw = m.width || img.naturalWidth || 4;
       const nh = m.height || img.naturalHeight || 3;
-      const k = Math.min((availW - fx) / nw, (availH - fy) / nh, 1); // 元の大きさより大きくしない
+      // 小さい写真も、壁があきすぎないように 1.5 倍までは大きくする
+      const k = Math.min((availW - fx) / nw, (availH - fy) / nh, 1.5);
       w = Math.round(nw * k + fx);
       h = Math.round(nh * k + fy);
     } else {
@@ -1543,7 +1547,10 @@ function fitWork() {
     work.style.width = `${w}px`;
     work.style.height = `${h}px`;
     // ラベルの幅は額縁に合わせる（せますぎず、広すぎず）。スマホのたて向きは画面いっぱい
-    $('#vCartel').style.width = STACKED.matches ? '' : `${Math.round(Math.min(Math.max(w, 340), 540, availW))}px`;
+    const cw = STACKED.matches ? 0 : Math.round(Math.min(Math.max(w, 440), 620, availW));
+    cartel.style.width = cw ? `${cw}px` : '';
+    // 幅があれば、キャプションを右の列に置いて、ラベルを低くする（そのぶん写真を大きく）
+    cartel.classList.toggle('wide', hasCaption && (cw || cartel.clientWidth) >= 420);
     // せまい画面でも、額縁の右があいていれば、ボタンは額縁の外に。あいていなければ写真の右下に重ねる
     const over = !roomy && (stageW - w) / 2 < 66;
     work.classList.toggle('over', over);
@@ -1556,8 +1563,9 @@ function fitWork() {
     let sideW = 50;
     for (const c of side.querySelectorAll('button')) sideW = Math.max(sideW, Math.round(c.getBoundingClientRect().right - box.left));
     work.style.setProperty('--side-w', `${sideW}px`);
-    if (!roomy || extra || sideW <= 54) break;
-    extra = sideW - 50;
+    const needExtra = roomy && !extra && sideW > 54;
+    if (needExtra) extra = sideW - 50;
+    if (!needExtra && Math.abs(cartel.offsetHeight - usedCartelH) < 2) break;
   }
 }
 if ('ResizeObserver' in window) {
