@@ -1,5 +1,6 @@
 node_modules/
-data/
+# 写真のデータ（data/ と、data_1212/ のように控えを取ったフォルダ）。参加者の写真なので git に入れない
+/data*/
 .env
 *.log
 demo-dist/
