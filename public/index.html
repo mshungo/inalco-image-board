@@ -94,33 +94,38 @@
       </div>
     </div>
     <div class="v-body">
+      <!-- 壁: 金の額縁に入った写真と、その真下の作品ラベル（カルテル） -->
       <div class="v-stage" id="vStage">
-        <button type="button" id="vPrev" class="nav prev" aria-label="前へ / Précédent">‹</button>
-        <img id="vImg" alt="">
-        <div id="vPh" class="ph big" hidden></div>
-        <button type="button" id="vNext" class="nav next" aria-label="次へ / Suivant">›</button>
-        <!-- イイネ・連打・絵文字は写真のそばに（ライブ配信のように右下にたてに並べる） -->
-        <div class="v-side">
-          <span id="vReacts" class="reacts"></span>
-          <button type="button" id="vCheer" class="cheer"><span class="cheer-e">🎉</span><span class="cheer-n">0</span></button>
-          <button type="button" id="vLike" class="like">
-            <svg class="like-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-            <span class="like-n">0</span>
-          </button>
+        <div class="v-hang" id="vHang">
+          <div class="v-work" id="vWork">
+            <img id="vImg" class="framed" alt="">
+            <div id="vPh" class="framed ph big" hidden></div>
+            <button type="button" id="vPrev" class="nav prev" aria-label="前へ / Précédent">‹</button>
+            <button type="button" id="vNext" class="nav next" aria-label="次へ / Suivant">›</button>
+            <!-- イイネ・連打・絵文字は写真のそばに（ライブ配信のように、額縁の右下からたてに並べる） -->
+            <div class="v-side">
+              <button type="button" id="vLike" class="like">
+                <svg class="like-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                <span class="like-n">0</span>
+              </button>
+              <button type="button" id="vCheer" class="cheer"><span class="cheer-e">🎉</span><span class="cheer-n">0</span></button>
+              <span id="vReacts" class="reacts"></span>
+            </div>
+          </div>
+          <!-- 作品ラベル: 番号・作者・タイトル（+1 がいちばん多いアイデア）・時間・キャプション（アップロードした人が書く） -->
+          <div class="cartel" id="vCartel">
+            <div class="cartel-top">
+              <p id="vNo" class="v-no"></p>
+              <button type="button" id="vEdit" class="link" data-i18n="edit" hidden></button>
+            </div>
+            <p id="vAuthor" class="v-author"></p>
+            <div id="vPlaque" class="v-title"></div>
+            <p id="vWhen" class="v-when"></p>
+            <p id="vCaption" class="v-caption" hidden></p>
+          </div>
         </div>
       </div>
       <aside class="v-panel">
-        <!-- 解説プレート: タイトル（票がいちばん多い案）、撮った人、キャプション（投稿した人が書く） -->
-        <div class="cartel">
-          <p id="vNo" class="v-no"></p>
-          <div id="vPlaque" class="plaque big"></div>
-          <p id="vAuthor" class="v-author"></p>
-          <p id="vWhen" class="v-when"></p>
-          <p id="vCaption" class="v-caption" hidden></p>
-          <div class="v-head" hidden>
-            <button type="button" id="vEdit" class="link" data-i18n="edit" hidden></button>
-          </div>
-        </div>
         <!-- タイトル案: 誰でも出せる。いいと思う案に +1。票がいちばん多い案がタイトルになる -->
         <section class="ideas" aria-labelledby="ideasH">
           <h3 id="ideasH" class="ideas-h" data-i18n="ideasH"></h3>
