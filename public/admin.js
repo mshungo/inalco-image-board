@@ -41,6 +41,7 @@ setInterval(paintClock, 250);
 let seq = 0;
 let serverOffset = 0; // サーバー時刻 - 端末時刻
 let rooms = [];
+let onlineNow = [];
 let filter = 'all';
 const feed = new Map(); // key -> 動き
 const lastSig = new Map(); // 写真 id -> 数のまとめ（変わったら光らせる）
@@ -56,6 +57,8 @@ function describe(a) {
   const idea = a.idea ? `「${titleText(a.idea)}」` : '';
   switch (a.type) {
     case 'join': return [`${who(a)} が入室`, ''];
+    case 'open': return [`${who(a)} がボードを開いた`, '👋'];
+    case 'name': return [a.from ? `${a.from} が名前を「${who(a)}」に変えた` : `${who(a)} が名前を入れた`, '👋'];
     case 'upload': return [`${who(a)} が写真をアップロード`, '📷'];
     case 'like': return [a.on ? `${who(a)} が ❤️` : `${who(a)} が ❤️ を取り消し`, ''];
     case 'react': return [a.on ? `${who(a)} が ${a.emoji}` : `${who(a)} が ${a.emoji} を取り消し`, ''];
@@ -74,7 +77,7 @@ function describe(a) {
 // ------------------------------------------------------------ 描く
 function renderTotals() {
   const all = rooms.flatMap((r) => r.images);
-  const people = rooms.reduce((n, r) => n + r.people.length, 0);
+  const people = onlineNow.filter((p) => p.live).length;
   const sum = (f) => all.reduce((n, m) => n + f(m), 0);
   const items = [
     ['👥', people, '人がいます'],
@@ -91,6 +94,22 @@ function renderTotals() {
       d.append(el('span', 'a-total-i', icon), el('b', 'a-total-n', String(n)));
       if (label) d.append(el('span', 'a-total-l', label));
       return d;
+    }),
+  );
+}
+
+// いまつないでいる人: 名前と、いる場所（ルームのリスト / ルーム N）。少し前までいた人はうすく
+function renderOnline() {
+  const live = onlineNow.filter((p) => p.live);
+  $('#aOnlineN').textContent = `${live.length}人`;
+  const ul = $('#aOnline');
+  if (!onlineNow.length) return ul.replaceChildren(el('li', 'a-none', 'だれもいません'));
+  ul.replaceChildren(
+    ...onlineNow.map((p) => {
+      const li = el('li', `a-on${p.live ? '' : ' gone'}`);
+      li.append(el('span', 'a-on-dot'), el('b', 'a-on-name', p.name || '（名前まだ）'), el('span', 'a-on-where', p.where ? `ルーム ${p.where}` : 'ルームのリスト'));
+      li.title = p.live ? `${hm(p.since - serverOffset)} から` : `${hm(p.at - serverOffset)} まで（いまはいない）`;
+      return li;
     }),
   );
 }
@@ -239,6 +258,7 @@ async function load() {
     }
   }
   rooms = d.rooms;
+  onlineNow = d.online || [];
   for (const f of feed.values()) f.fresh = false;
   for (const a of d.activity) feed.set(a.key, { ...a, fresh: !firstLoad });
   if (feed.size > 800) {
@@ -249,6 +269,7 @@ async function load() {
   seq = d.seq;
   firstLoad = false;
   renderTotals();
+  renderOnline();
   renderRooms();
   renderFilter();
   renderFeed();

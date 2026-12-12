@@ -522,8 +522,34 @@ function logActivity(req, m, type, extra = {}) {
 // 各ルームを見ている人: 一覧の読み込み（4 秒ごと）や SSE の接続で「いる」とみなす。25 秒来なければいない
 const PRESENT_MS = 25_000;
 const presence = new Map(); // room -> Map(voter -> { name, at, since })
+// いまボードを開いている人（ルームのリストにいる人も）。管理画面の「いまつないでいる人」に出す
+const online = new Map(); // voter -> { name, where (ルーム / null = ルームのリスト), at, since }
+function touchOnline(voter, name, where) {
+  if (!voter) return;
+  const now = Date.now();
+  const p = online.get(voter);
+  const back = p && now - p.at < 5 * 60_000;
+  if (back && name && p.name !== name) {
+    // 名前を入れた・変えた
+    const seq = ++activitySeq;
+    activity.push({ key: seq, seq, at: now, room: where, id: null, title: null, type: 'name', voter, who: name, from: p.name || '' });
+  } else if (!back && name && where == null) {
+    const seq = ++activitySeq;
+    activity.push({ key: seq, seq, at: now, room: null, id: null, title: null, type: 'open', voter, who: name });
+  }
+  if (activity.length > ACTIVITY_MAX) activity.splice(0, activity.length - ACTIVITY_MAX);
+  online.set(voter, { name: name || p?.name || '', where, at: now, since: back ? p.since : now });
+}
+function onlineList() {
+  const now = Date.now();
+  return [...online.values()]
+    .filter((p) => now - p.at < 3 * 60_000)
+    .map((p) => ({ name: p.name, where: p.where, since: p.since, at: p.at, live: now - p.at < PRESENT_MS }))
+    .sort((a, b) => a.since - b.since);
+}
 function markSeen(room, voter, name) {
   if (!voter) return;
+  touchOnline(voter, name, room);
   if (!presence.has(room)) presence.set(room, new Map());
   const now = Date.now();
   const p = presence.get(room).get(voter);
@@ -687,7 +713,7 @@ app.get('/api/rooms/:room/events', roomParam, (req, res) => {
   markSeen(room, voter, name);
   const ping = setInterval(() => {
     res.write('event: ping\ndata: {}\n\n');
-    markSeen(room, voter, name);
+    markSeen(room, voter, '');
   }, 15_000);
   req.on('close', () => {
     clearInterval(ping);
@@ -934,6 +960,16 @@ app.patch('/api/images/:id/ideas/:idea', express.json({ limit: '8kb' }), async (
 });
 
 // 名前を変えたら、その人がアップロードした写真の名前と、出したアイデアの名前も変える（同じ端末＝同じ投票者IDのものだけ）
+// ルームのリストを開いている人の「ここにいます」（15 秒ごと）。名前を入れたときにもすぐ送る
+app.post('/api/hello', (req, res) => {
+  const voter = voterOf(req);
+  if (!voter) return res.status(400).json({ error: 'voter' });
+  if (!rateOk(`hello:${req.ip}`, 2000)) return res.status(429).json({ error: 'rate' });
+  const room = String(req.query.room || '');
+  touchOnline(voter, nameOf(req), config.rooms.includes(room) ? room : online.get(voter)?.where ?? null);
+  res.set('Cache-Control', 'no-store').json({ ok: true });
+});
+
 app.post('/api/me/name', express.json({ limit: '1kb' }), async (req, res) => {
   const voter = voterOf(req);
   if (!voter) return res.status(400).json({ error: 'voter' });
@@ -1008,7 +1044,7 @@ app.get('/api/admin/overview', (req, res) => {
       }),
   }));
   const fresh = activity.filter((a) => a.seq > since).slice(-300).map(({ voter, ...a }) => a);
-  res.json({ now: Date.now(), seq: activitySeq, rooms, activity: fresh, realtime: config.realtime });
+  res.json({ now: Date.now(), seq: activitySeq, rooms, online: onlineList(), activity: fresh, realtime: config.realtime });
 });
 
 app.get('/f/:id/:kind', (req, res) => {
@@ -1195,6 +1231,7 @@ setInterval(() => {
   for (const [ip, h] of hits) if (h.reset < now) hits.delete(ip);
   for (const [k, p] of deviceLogins) if (p.expiresAt < now) deviceLogins.delete(k);
   for (const [ip, f] of loginFails) if (f.reset < now) loginFails.delete(ip);
+  for (const [v, p] of online) if (now - p.at > 30 * 60_000) online.delete(v);
 }, 60_000);
 
 app.listen(config.port, () => {

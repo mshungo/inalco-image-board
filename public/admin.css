@@ -114,3 +114,14 @@ button { font: inherit; color: inherit; }
   .a-now { font-size: 32px; }
   .a-main { padding: 12px; }
 }
+
+/* いまつないでいる人 */
+.a-online { margin-bottom: 16px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.a-online h2 { margin: 0 0 8px; font-size: 15px; }
+.a-online-n { color: #1f7a4d; font-size: 14px; }
+.a-online-list { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 0; padding: 0; }
+.a-on { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13.5px; }
+.a-on-dot { width: 8px; height: 8px; border-radius: 50%; background: #2fa565; }
+.a-on-where { color: var(--muted); font-size: 12px; }
+.a-on.gone { opacity: .45; }
+.a-on.gone .a-on-dot { background: #aaa; }
