@@ -48,6 +48,7 @@ const I18N = {
   edit: ['直す', 'Modifier'],
   prevPhoto: ['前の写真', 'Photo précédente'],
   nextPhoto: ['次の写真', 'Photo suivante'],
+  swipeHint: ['← 左右にスワイプすると、前・次の写真へ →', '← Glissez à gauche ou à droite pour changer de photo →'],
   confirmDel: ['この写真を消しますか？（元にもどせません）', 'Supprimer cette image ? (irréversible)'],
   deleted: ['消しました', 'Image supprimée'],
   // オーサーだけ: ルームの写真をまとめて消す（リハーサルのあとや、終了後）
@@ -1495,6 +1496,11 @@ function openViewer(id, push = true) {
   if (!byId(id)) return;
   if (push) history.pushState({ id }, '', `${roomPath()}/i/${id}`);
   showViewer(id);
+  // はじめて開いたときだけ、スワイプで移れることを知らせる（写真が 2 枚以上のとき）
+  if (visibleImages().length > 1 && !localStorage.getItem('inalco.swipeHint')) {
+    localStorage.setItem('inalco.swipeHint', '1');
+    setTimeout(() => toast(t('swipeHint')), 600);
+  }
 }
 
 function showViewer(id) {
@@ -1950,7 +1956,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowRight') step(1);
 });
 
-// スマホ：画像の上で左右スワイプ → 前後の画像、ダブルタップ → イイネ
+// スマホ：写真をダブルタップ → イイネ（左右のスワイプは下の pointer で）
 let touchX = null;
 let touchY = 0;
 let lastTap = { t: 0, x: 0, y: 0 };
@@ -1965,8 +1971,6 @@ stage.addEventListener('touchend', (e) => {
   const dx = touch.clientX - touchX;
   const dy = touch.clientY - touchY;
   touchX = null;
-  // 横のスワイプだけ（たてにスクロールしたときは切り替えない）
-  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) return step(dx < 0 ? 1 : -1);
   if (Math.abs(dx) > 12 || Math.abs(dy) > 12) return;
   if (e.target.id !== 'vImg') return;
   const now = Date.now();
@@ -1978,6 +1982,101 @@ stage.addEventListener('touchend', (e) => {
     lastTap = { t: now, x: touch.clientX, y: touch.clientY };
   }
 });
+
+// 左右にスワイプ（指・ペン・マウスのドラッグ）→ 前・次の写真。写真は指について動き、離すとすべって入れかわる
+const hang = $('#vHang');
+let drag = null;
+let dragged = false;
+const neighbor = (d) => {
+  const list = visibleImages();
+  const i = list.findIndex((x) => x.id === state.viewerId);
+  return i < 0 ? null : list[i + d] || null;
+};
+function settleHang(fromX) {
+  hang.style.transition = 'none';
+  hang.style.transform = fromX ? `translateX(${fromX}px)` : '';
+  if (fromX) hang.style.opacity = '0';
+  requestAnimationFrame(() => {
+    hang.style.transition = 'transform .22s ease-out, opacity .22s ease-out';
+    hang.style.transform = '';
+    hang.style.opacity = '';
+  });
+}
+stage.addEventListener('pointerdown', (e) => {
+  if (viewer.hidden || !e.isPrimary || e.button !== 0) return;
+  if (e.target.closest('button, a, input, textarea, select, .react-picker')) return;
+  if (e.pointerType === 'mouse' && e.target.closest('.cartel')) return; // マウスではラベルの文字を選べるように
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, on: false };
+});
+stage.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x;
+  const dy = e.clientY - drag.y;
+  if (!drag.on) {
+    if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) drag = null; // たてのスクロール
+    if (!drag || Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+    drag.on = true;
+    try {
+      stage.setPointerCapture(e.pointerId);
+    } catch {}
+    hang.style.transition = 'none';
+  }
+  // 先に写真がないほうへは、重く少しだけ動く
+  drag.dx = neighbor(dx < 0 ? 1 : -1) ? dx : dx / 4;
+  hang.style.transform = `translateX(${drag.dx}px)`;
+  hang.style.opacity = String(1 - Math.min(Math.abs(drag.dx) / 700, 0.35));
+});
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag;
+  drag = null;
+  if (!d.on) return;
+  dragged = true;
+  setTimeout(() => (dragged = false), 0);
+  const dir = d.dx < 0 ? 1 : -1;
+  const w = stage.clientWidth;
+  const go = e.type === 'pointerup' && Math.abs(d.dx) > Math.min(80, w * 0.15) && neighbor(dir);
+  if (!go) return settleHang(0);
+  hang.style.transition = 'transform .16s ease-in, opacity .16s ease-in';
+  hang.style.transform = `translateX(${-dir * w * 0.5}px)`;
+  hang.style.opacity = '0';
+  setTimeout(() => {
+    step(dir);
+    settleHang(dir * w * 0.35);
+  }, 160);
+}
+stage.addEventListener('pointerup', endDrag);
+stage.addEventListener('pointercancel', endDrag);
+// ドラッグのあとのクリックは、ボタンなどに届けない
+stage.addEventListener('click', (e) => {
+  if (dragged) {
+    e.stopPropagation();
+    e.preventDefault();
+  }
+}, true);
+// トラックパッドの 2 本指の横スワイプでも移る（勢いで 2 枚とばないように、止まるまで待つ）
+let wheelAcc = 0;
+let wheelLock = 0;
+let wheelTimer;
+stage.addEventListener('wheel', (e) => {
+  if (viewer.hidden || Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.2) return;
+  e.preventDefault(); // ブラウザの「戻る」にならないように
+  const now = Date.now();
+  if (now < wheelLock) {
+    wheelLock = now + 250;
+    return;
+  }
+  wheelAcc += e.deltaX;
+  clearTimeout(wheelTimer);
+  wheelTimer = setTimeout(() => (wheelAcc = 0), 220);
+  if (Math.abs(wheelAcc) < 110) return;
+  const dir = wheelAcc > 0 ? 1 : -1;
+  wheelAcc = 0;
+  wheelLock = now + 450;
+  if (!neighbor(dir)) return;
+  step(dir);
+  settleHang(dir * stage.clientWidth * 0.3);
+}, { passive: false });
 
 window.addEventListener('popstate', () => {
   const m = location.pathname.match(/\/i\/([A-Za-z0-9_-]{12})$/);
