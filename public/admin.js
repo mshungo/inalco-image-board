@@ -15,12 +15,6 @@ const hm = (t) => {
   const d = new Date(t);
   return `${two(d.getHours())}:${two(d.getMinutes())}`;
 };
-const dur = (ms) => {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
-};
 
 // ------------------------------------------------------------ 時計（ボードと同じ。開いた時刻はタブの中で覚えておく）
 const OPENED_KEY = 'inalco.adminOpenedAt';
@@ -30,9 +24,10 @@ if (!openedAt || openedAt > Date.now()) {
   sessionStorage.setItem(OPENED_KEY, String(openedAt));
 }
 function paintClock() {
-  const now = hms(Date.now());
+  const now = hm(Date.now()); // 秒は出さない
   if ($('#aNow').textContent !== now) $('#aNow').textContent = now;
-  $('#aSince').textContent = dur(Date.now() - openedAt);
+  const s = Math.floor(Math.max(0, Date.now() - openedAt) / 60000);
+  $('#aSince').textContent = `${Math.floor(s / 60)}:${two(s % 60)}`; // 時間:分
 }
 $('#aReset').addEventListener('click', () => {
   openedAt = Date.now();

@@ -1872,11 +1872,11 @@ if (!OPENED_AT || OPENED_AT > Date.now()) {
 const two = (n) => String(n).padStart(2, '0');
 function paintClock() {
   const d = new Date();
-  const now = `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+  const now = `${two(d.getHours())}:${two(d.getMinutes())}`; // 秒は出さない
   const e = Math.max(0, Math.floor((Date.now() - OPENED_AT) / 1000));
   const hh = Math.floor(e / 3600);
   const mm = Math.floor((e % 3600) / 60);
-  const since = hh ? `${hh}:${two(mm)}:${two(e % 60)}` : `${mm}:${two(e % 60)}`;
+  const since = `${hh}:${two(mm)}`; // 時間:分（秒は出さない）
   for (const n of document.querySelectorAll('[data-clock-now]')) if (n.textContent !== now) n.textContent = now;
   for (const n of document.querySelectorAll('[data-clock-since]')) if (n.textContent !== since) n.textContent = since;
 }
