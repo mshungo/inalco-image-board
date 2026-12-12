@@ -26,6 +26,8 @@
     </div>
     <!-- 自分の名前（押すと変えられる） -->
     <button type="button" id="meBtn" class="me" hidden></button>
+    <!-- オーサーからのメッセージ（時計のすぐ下） -->
+    <div class="notices" data-notices hidden aria-live="polite"></div>
   </header>
 
   <!-- ルームを選ぶ（入口） -->
@@ -96,6 +98,7 @@
         <button type="button" id="vClose" class="btn icon" aria-label="閉じる / Fermer">✕</button>
       </div>
     </div>
+    <div class="notices dark" data-notices hidden aria-live="polite"></div>
     <div class="v-body">
       <!-- 壁: 金の額縁に入った写真と、その真下の作品ラベル（カルテル） -->
       <div class="v-stage" id="vStage">
