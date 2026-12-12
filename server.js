@@ -1078,9 +1078,32 @@ app.get('/auth/github/callback', async (req, res) => {
 });
 
 // --- 予備: パスワードでオーサーとしてログイン（ADMIN_PASSWORD を設定したときだけ）
+// まちがえた回数を IP ごとに数える。15 分のあいだに 10 回まちがえたら、そこから 15 分は受け付けない（正しいパスワードでも）
+const LOGIN_MAX_FAILS = 10;
+const LOGIN_LOCK_MS = 15 * 60_000;
+const loginFails = new Map(); // ip -> { count, reset }
 app.post('/auth/password', express.json({ limit: '2kb' }), (req, res) => {
   if (!config.adminPassword) return res.status(404).json({ error: 'disabled' });
-  if (!safeEqual(String(req.body?.password || ''), config.adminPassword)) return res.status(401).json({ error: 'password' });
+  const now = Date.now();
+  let f = loginFails.get(req.ip);
+  if (f && f.reset < now) {
+    loginFails.delete(req.ip);
+    f = null;
+  }
+  if (f && f.count >= LOGIN_MAX_FAILS) {
+    const wait = Math.ceil((f.reset - now) / 1000);
+    return res.status(429).set('Retry-After', String(wait)).json({ error: 'locked', minutes: Math.ceil(wait / 60) });
+  }
+  if (!safeEqual(String(req.body?.password || ''), config.adminPassword)) {
+    if (!f) loginFails.set(req.ip, (f = { count: 0, reset: now + LOGIN_LOCK_MS }));
+    f.count++;
+    if (f.count >= LOGIN_MAX_FAILS) {
+      f.reset = now + LOGIN_LOCK_MS;
+      console.warn(`login locked for ${LOGIN_LOCK_MS / 60_000} min: ${req.ip}`);
+    }
+    return res.status(401).json({ error: 'password', left: Math.max(0, LOGIN_MAX_FAILS - f.count) });
+  }
+  loginFails.delete(req.ip);
   res.cookie(COOKIE, makeToken({ login: 'author', exp: Date.now() + 7 * 86400_000 }), cookieOpts(req, 7 * 86400_000));
   res.json({ ok: true });
 });
@@ -1098,6 +1121,7 @@ setInterval(() => {
   const now = Date.now();
   for (const [ip, h] of hits) if (h.reset < now) hits.delete(ip);
   for (const [k, p] of deviceLogins) if (p.expiresAt < now) deviceLogins.delete(k);
+  for (const [ip, f] of loginFails) if (f.reset < now) loginFails.delete(ip);
 }, 60_000);
 
 app.listen(config.port, () => {

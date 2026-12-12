@@ -85,7 +85,7 @@ $env:ADMIN_PASSWORD = "好きなパスワード"; npm start
 | `GITHUB_CLIENT_SECRET` | なし | 設定すると、戻り先 URL を使う通常のログイン（Web フロー）になる |
 | `REALTIME` | `sse` | `poll` にすると即時通知をやめて4秒ごとに更新を取りに行く（Cloudflare Quick Tunnel 用） |
 | `ADMIN_GITHUB_USER` | なし | オーサーとして認める GitHub ユーザー名（1人） |
-| `ADMIN_PASSWORD` | なし | GitHub を使わずにオーサーとしてログインするための予備パスワード |
+| `ADMIN_PASSWORD` | なし | GitHub を使わずにオーサーとしてログインするための予備パスワード。同じ接続元から 15 分のあいだに 10 回まちがえると、そこから 15 分はログインを受け付けない |
 | `SESSION_SECRET` | 起動ごとにランダム | ログイン状態の署名鍵。本番では固定の長い文字列を設定 |
 | `PUBLIC_URL` | 自動 | 公開 URL（例 `https://inalco-board.onrender.com`）。GitHub ログインの戻り先に使う |
 | `TRUST_PROXY` | なし | Render などのリバースプロキシの後ろで動かすときは `1` |

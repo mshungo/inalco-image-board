@@ -59,6 +59,7 @@ const I18N = {
   authorBadge: (l) => [`オーサー: ${l}`, `Auteur : ${l}`],
   adminPwPrompt: ['オーサーのパスワード', 'Mot de passe de l’auteur'],
   loginFail: ['ログインできませんでした', 'Échec de la connexion'],
+  loginLocked: (n) => [`まちがいが多いので、今はログインできません。${n}分ほど待ってください`, `Trop d’essais. Réessayez dans environ ${n} min`],
   deviceTitle: ['GitHub でオーサーとしてログイン', 'Connexion auteur avec GitHub'],
   deviceStep1: ['1. GitHub のコードを入れるページを開きます', '1. Ouvrez la page de saisie du code sur GitHub'],
   deviceOpen: ['GitHub を開く', 'Ouvrir GitHub'],
@@ -359,6 +360,7 @@ $('#loginBtn').addEventListener('click', async () => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ password }),
   });
+  if (r.status === 429) return toast(t('loginLocked', r.data?.minutes || 15));
   if (!r.ok) return toast(t('loginFail'));
   await afterLoginChange();
 });
