@@ -111,8 +111,8 @@ const I18N = {
   adminLink: ['管理画面', 'Tableau de bord'],
   // 名前を変えたとき
   renamed: (n) => [`アップロードした写真と出したアイデアの名前も「${n}」にしました`, `Vos photos et propositions sont maintenant au nom de « ${n} »`],
-  // コメントや質問はボードではなく Zoom で
-  zoomNote: ['コメントや質問をしたければ、Zoom上で発言をしましょう！', 'Pour un commentaire ou une question, prenez la parole sur Zoom !'],
+  // 写真の感想や質問を、日本語・フランス語で話してみるよう、うながす
+  zoomNote: ['写真の感想や質問を、日本語／フランス語で投げかけてみよう！', 'N’hésitez pas à partager vos impressions ou vos questions sur les photos, en japonais ou en français !'],
   confirmDelIdea: ['このアイデアを消しますか？', 'Retirer cette proposition ?'],
   ideaFail: ['アイデアを送れませんでした', 'Impossible d’envoyer la proposition'],
   titleJaPh: ['日本語', 'japonais'],
